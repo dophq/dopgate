@@ -94,6 +94,7 @@ pub struct NewUser<'a> {
   pub email: &'a str,
   pub password_hash: Option<&'a str>,
   pub display_name: Option<&'a str>,
+  pub avatar_url: Option<&'a str>,
   pub email_verified: bool,
   pub public_metadata: &'a Value,
   pub private_metadata: &'a Value,
@@ -105,8 +106,8 @@ pub async fn insert(
   user: &NewUser<'_>,
 ) -> Result<UserRow, sqlx::Error> {
   sqlx::query_as(&format!(
-    "INSERT INTO users(id,email,email_verified_at,password_hash,display_name,status,public_metadata,private_metadata,created_at,updated_at) \
-     VALUES($1,$2,CASE WHEN $3 THEN now() END,$4,$5,'active',$6,$7,now(),now()) RETURNING {COLUMNS}"
+    "INSERT INTO users(id,email,email_verified_at,password_hash,display_name,avatar_url,status,public_metadata,private_metadata,created_at,updated_at) \
+     VALUES($1,$2,CASE WHEN $3 THEN now() END,$4,$5,$8,'active',$6,$7,now(),now()) RETURNING {COLUMNS}"
   ))
   .bind(user.id)
   .bind(user.email)
@@ -115,6 +116,7 @@ pub async fn insert(
   .bind(user.display_name)
   .bind(user.public_metadata)
   .bind(user.private_metadata)
+  .bind(user.avatar_url)
   .fetch_one(connection)
   .await
 }
@@ -196,23 +198,29 @@ pub async fn delete(
     .map(|result| result.rows_affected() > 0)
 }
 
-/// How many of each [`delete_tokens_and_agents`] deleted.
+/// How many of each [`delete_access`] deleted.
 #[derive(sqlx::FromRow)]
 pub struct DeletedAccess {
   pub personal_tokens: i64,
   pub agents: i64,
+  pub links: i64,
 }
 
-/// Delete every personal token of a user and every agent they own.
-pub async fn delete_tokens_and_agents(
+/// Delete every way into a user's account besides the password, sessions
+/// and emailed codes: personal tokens, agents, linked providers, and
+/// provider sign-ins that haven't been exchanged for tokens yet.
+pub async fn delete_access(
   executor: impl PgExecutor<'_>,
   user_id: &str,
 ) -> Result<DeletedAccess, sqlx::Error> {
   sqlx::query_as(
     "WITH tokens AS (DELETE FROM personal_tokens WHERE user_id = $1 RETURNING id), \
-       owned AS (DELETE FROM agents WHERE owner_user_id = $1 RETURNING id) \
+       owned AS (DELETE FROM agents WHERE owner_user_id = $1 RETURNING id), \
+       links AS (DELETE FROM user_identities WHERE user_id = $1 RETURNING id), \
+       flows AS (DELETE FROM sso_flows WHERE user_id = $1) \
      SELECT (SELECT COUNT(*) FROM tokens) AS personal_tokens, \
-       (SELECT COUNT(*) FROM owned) AS agents",
+       (SELECT COUNT(*) FROM owned) AS agents, \
+       (SELECT COUNT(*) FROM links) AS links",
   )
   .bind(user_id)
   .fetch_one(executor)

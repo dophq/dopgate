@@ -116,6 +116,28 @@ pub async fn consume(
   .map(|_| ())
 }
 
+/// The account the newest code for `email` belongs to, without locking the
+/// code. `None` when there is no code, or it is for someone without an
+/// account yet.
+pub async fn owner_of_latest(
+  connection: &mut PgConnection,
+  realm: Realm,
+  email: &str,
+  purpose: &str,
+) -> Result<Option<String>, sqlx::Error> {
+  sqlx::query_scalar(&format!(
+    "SELECT {} FROM {} \
+     WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1",
+    realm.owner_column(),
+    realm.codes()
+  ))
+  .bind(email)
+  .bind(purpose)
+  .fetch_optional(connection)
+  .await
+  .map(Option::flatten)
+}
+
 /// Use up every pending code of an account, so a code sent before a reset
 /// can't undo it.
 pub async fn consume_all(

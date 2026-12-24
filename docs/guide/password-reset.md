@@ -33,7 +33,7 @@ On success the answer is `200 PASSWORD_RESET` with no data, and Dopgate:
 - ends every session of the account, so devices someone else signed in on are signed out,
 - clears any [lockout](/guide/rate-limits#account-lockout),
 - marks the email verified, since the user just proved they read that inbox,
-- if the email was unverified until then, deletes the account's personal tokens and agents and voids its other codes, since someone else may have made them,
+- if the email was unverified until then, deletes the account's personal tokens and agents, disconnects its [single sign-on providers](/guide/single-sign-on) and voids its other codes, since someone else may have made them,
 - emails a `password_changed` notice.
 
 The reset does not sign the user in. Send them to your sign-in screen.

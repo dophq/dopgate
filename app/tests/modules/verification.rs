@@ -228,7 +228,7 @@ async fn a_first_sign_in_by_code_removes_a_password_set_before() {
     .await;
   assert_eq!(
     body["data"]["items"][0]["metadata"],
-    json!({ "passwordRemoved": true, "sessionsEnded": 0, "personalTokensDeleted": 0, "agentsDeleted": 0 }),
+    json!({ "passwordRemoved": true, "sessionsEnded": 0, "personalTokensDeleted": 0, "agentsDeleted": 0, "linksRemoved": 0 }),
     "{body}"
   );
 }
@@ -334,11 +334,7 @@ async fn a_request_let_in_before_the_account_was_taken_back_is_refused() {
       .to_owned();
 
     // What the owner's first sign-in by code does, stopped before its commit.
-    let mut owner = pool.begin().await.unwrap();
-    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-      .fetch_one(&mut *owner)
-      .await
-      .unwrap();
+    let (mut owner, pid) = app.hold().await;
     for change in [
       "SELECT 1 FROM users FOR UPDATE",
       "UPDATE users SET password_hash = NULL",
@@ -348,26 +344,80 @@ async fn a_request_let_in_before_the_account_was_taken_back_is_refused() {
     }
     let request = app.request_with(Method::POST, path, Some(body), Some(&stranger));
     let owner_commits = async {
-      // Until the request waits for the owner's lock.
-      for _ in 0..500 {
-        let waiting: bool = sqlx::query_scalar(
-          "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
-        )
-        .bind(pid)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if waiting {
-          break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-      }
+      app.blocked_by(pid).await;
       owner.commit().await.unwrap();
     };
     let ((status, reply), ()) = tokio::join!(request, owner_commits);
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}: {reply}");
   }
   assert!(smtp.messages_to("stranger@example.com").is_empty());
+}
+
+/// Send a request while the account is being taken back: its row is locked
+/// when the request starts, and its codes are voided once the request waits.
+async fn during_a_take_back(
+  app: &TestApp,
+  path: &str,
+  body: Value,
+) -> (StatusCode, Value) {
+  let (mut owner, pid) = app.hold().await;
+  sqlx::query("SELECT 1 FROM users FOR UPDATE")
+    .execute(&mut *owner)
+    .await
+    .unwrap();
+  let request = app.request(Method::POST, path, Some(body));
+  let owner_commits = async {
+    app.blocked_by(pid).await;
+    sqlx::query("UPDATE verification_tokens SET consumed_at = now()")
+      .execute(&mut *owner)
+      .await
+      .unwrap();
+    owner.commit().await.unwrap();
+  };
+  tokio::join!(request, owner_commits).0
+}
+
+#[tokio::test]
+async fn a_code_confirmed_during_a_take_back_waits_and_is_void() {
+  let (app, smtp, root) = app_with_mail().await;
+  allow_unverified(&app, &root).await;
+  sign_up(&app, "ada@example.com").await;
+  smtp.wait_for("ada@example.com", 1).await;
+  let code = smtp.code_for("ada@example.com").await;
+  let (status, reply) = during_a_take_back(
+    &app,
+    "/api/v1/auth/verification/confirm",
+    json!({ "email": "ada@example.com", "purpose": "email_verify", "code": code }),
+  )
+  .await;
+  assert_eq!(status, StatusCode::BAD_REQUEST, "{reply}");
+}
+
+#[tokio::test]
+async fn a_code_asked_for_during_a_take_back_waits_and_works() {
+  let (app, smtp, root) = app_with_mail().await;
+  allow_unverified(&app, &root).await;
+  app
+    .settings(
+      &root,
+      json!({ "limits": { "codeMinutes": 10, "codeMaxAttempts": 5, "codeResendSeconds": 0, "codesPerHour": 5,
+                          "lockoutAttempts": 5, "lockoutMinutes": 15, "ipRequestsPerMinute": 20 } }),
+    )
+    .await;
+  sign_up(&app, "ada@example.com").await;
+  send(&app, "ada@example.com", "login").await;
+  smtp.wait_for("ada@example.com", 2).await;
+  let (status, reply) = during_a_take_back(
+    &app,
+    "/api/v1/auth/verification/send",
+    json!({ "email": "ada@example.com", "purpose": "login" }),
+  )
+  .await;
+  assert_eq!(status, StatusCode::OK, "{reply}");
+  smtp.wait_for("ada@example.com", 3).await;
+  let code = smtp.code_for("ada@example.com").await;
+  let (status, reply) = confirm(&app, "ada@example.com", &code).await;
+  assert_eq!(status, StatusCode::OK, "{reply}");
 }
 
 async fn sign_up(

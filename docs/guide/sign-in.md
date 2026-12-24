@@ -5,7 +5,7 @@ description: "Sign users in with an email and password, or with a 6-digit code s
 
 # Sign-in with a password or a code
 
-Dopgate signs users in two ways: an email and a password, or a 6-digit code sent to their email. Both end the same way, with a new session and a pair of tokens. `GET /api/v1/auth/methods` reports `password: true` and `emailOtp: true`; both are always on.
+Dopgate signs users in with an email and a password, or with a 6-digit code sent to their email. Both end the same way, with a new session and a pair of tokens. `GET /api/v1/auth/methods` reports `password: true` and `emailOtp: true`; both are always on. Users can also sign in through a provider such as Google or Keycloak; see [Single sign-on](/guide/single-sign-on).
 
 ## With a password
 
@@ -66,7 +66,7 @@ The code limits from [sign-up](/guide/sign-up-and-verification#confirm-the-code)
 
 ### The first code on an unverified account
 
-Anyone can sign up with an email that isn't theirs. So the first time someone signs in with a code on an account that was never verified, Dopgate removes everything made before that sign-in: the password, the sessions, the personal tokens, the agents, and any code not used yet. The person stays signed in, and `hasPassword` is `false` until they [set a password](/guide/password-reset).
+Anyone can sign up with an email that isn't theirs. So the first time someone signs in with a code on an account that was never verified, Dopgate removes everything made before that sign-in: the password, the sessions, the personal tokens, the agents, the [providers connected to it](/guide/single-sign-on), and any code not used yet. The person stays signed in, and `hasPassword` is `false` until they [set a password](/guide/password-reset).
 
 This also happens when the same person chose the password and never confirmed the email, and when an admin created the account with a password and `emailVerified` off. Later code sign-ins remove nothing. Neither does the `email_verify` code from [sign-up](/guide/sign-up-and-verification#confirm-the-code).
 

@@ -90,6 +90,15 @@ pub async fn issue(
   let code = otp::generate_code();
   let ip_address = client_ip::current().map(|address| address.to_string());
   let mut tx = state.db.pool().begin().await?;
+  // The account before its codes, the order taking an account back needs:
+  // it holds the account when it voids them.
+  if let Some(account) = target.moving {
+    if !accounts::lock_if_same_password(&mut tx, realm, account).await? {
+      return Err(auth::service::wrong_current_password());
+    }
+  } else if let Some(id) = target.account_id {
+    accounts::find_by_id_for_update(&mut tx, realm, id).await?;
+  }
   repository::replace(
     &mut tx,
     realm,
@@ -105,12 +114,6 @@ pub async fn issue(
     },
   )
   .await?;
-  // After the code's row, which confirming locks before the account too.
-  if let Some(account) = target.moving
-    && !accounts::lock_if_same_password(&mut tx, realm, account).await?
-  {
-    return Err(auth::service::wrong_current_password());
-  }
   tx.commit().await?;
   let mut values = email_templates::service::base_values(
     state,
@@ -136,7 +139,17 @@ pub async fn consume(
 ) -> Result<(Transaction<'static, Postgres>, repository::CodeRow), HttpError> {
   let config = settings::service::limits(state.db.pool()).await?;
   let mut tx = state.db.pool().begin().await?;
-  let Some(row) = repository::latest(&mut tx, realm, email, purpose.as_str()).await? else {
+  // The account before its code, as in `issue`.
+  let owner = repository::owner_of_latest(&mut tx, realm, email, purpose.as_str()).await?;
+  match owner.as_deref() {
+    Some(id) => accounts::find_by_id_for_update(&mut tx, realm, id).await?,
+    None => accounts::find_by_email_for_update(&mut tx, realm, email).await?,
+  };
+  // A code sent to someone else in the meantime replaced the one asked about.
+  let row = repository::latest(&mut tx, realm, email, purpose.as_str())
+    .await?
+    .filter(|row| row.account_id == owner);
+  let Some(row) = row else {
     tx.rollback().await?;
     return Err(HttpError::bad_request(
       CODE_INVALID,
@@ -300,6 +313,7 @@ pub async fn confirm(
             "sessionsEnded": sessions_ended,
             "personalTokensDeleted": removed.personal_tokens,
             "agentsDeleted": removed.agents,
+            "linksRemoved": removed.links,
           }))
         } else {
           event
@@ -336,15 +350,16 @@ pub async fn confirm(
 }
 
 /// Take away what could still open or move a user's account after its
-/// password and sessions are gone: personal tokens, agents, and codes not
-/// used yet, such as one for an email change. For the first time someone
-/// proves they read the inbox, since all of it was made before that.
+/// password and sessions are gone: personal tokens, agents, linked
+/// providers, and codes not used yet, such as one for an email change. For
+/// the first time someone proves they read the inbox, since all of it was
+/// made before that. The caller holds the account's lock.
 pub async fn remove_unproven_access(
   tx: &mut PgConnection,
   user_id: &str,
 ) -> Result<users::DeletedAccess, HttpError> {
   repository::consume_all(&mut *tx, Realm::App, user_id).await?;
-  Ok(users::delete_tokens_and_agents(tx, user_id).await?)
+  Ok(users::delete_access(tx, user_id).await?)
 }
 
 /// A member account for a first sign-in by code, when settings allow it.
@@ -368,6 +383,7 @@ async fn create_passwordless(
       email,
       password_hash: None,
       display_name: None,
+      avatar_url: None,
       email_verified: true,
       public_metadata: &empty,
       private_metadata: &empty,
