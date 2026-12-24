@@ -6,6 +6,7 @@ export { default as DgCodeEditor } from "./DgCodeEditor.vue";
 export { default as DgCodeInput } from "./DgCodeInput.vue";
 export { default as DgConfirmDialog } from "./DgConfirmDialog.vue";
 export { default as DgCopyButton } from "./DgCopyButton.vue";
+export { default as DgCopyLine } from "./DgCopyLine.vue";
 export { default as DgEmptyState } from "./DgEmptyState.vue";
 export { default as DgFilterMenu } from "./DgFilterMenu.vue";
 export { default as DgInput } from "./DgInput.vue";

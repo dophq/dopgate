@@ -66,6 +66,71 @@ test(
 );
 
 test(
+  "a long ID stays on one line, slides sideways and copies whole",
+  {
+    tag: ["@console", "@users"],
+    annotation: about(
+      "The ID card is narrower than a user ID. The ID stays on one line with a bar under it. Dragging the text, dragging the bar and the arrow keys each move it, the page itself stays where it is, and the copy button takes the whole ID from any position.",
+    ),
+  },
+  async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const ida = await plainUser(app);
+    await openAs(page, await app.root(), `/users/${ida.id}`);
+    const facts = page.getByTestId("user-facts");
+    const line = facts.getByRole("group", { name: "User ID" });
+    const bar = facts.getByTestId("copy-line-bar");
+    const slid = () => line.evaluate((el) => el.scrollLeft);
+    const end = () => line.evaluate((el) => el.scrollWidth - el.clientWidth);
+    /** Presses on `target`, moves the mouse sideways by `by` and lets go. */
+    const drag = async (target: typeof line, by: number) => {
+      const box = (await target.boundingBox())!;
+      const y = box.y + box.height / 2;
+      const x = box.x + box.width / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + by, y, { steps: 5 });
+      await page.mouse.up();
+    };
+    await step("The ID is on one line, wider than its box, with a bar", async () => {
+      await expect(bar).toBeVisible();
+      expect(await end()).toBeGreaterThan(20);
+      expect((await line.getByText(ida.id).boundingBox())!.height).toBeLessThan(40);
+      expect(await slid()).toBe(0);
+    });
+    await step("Drag the text left to see the end of the ID", async () => {
+      await drag(line, -100);
+      expect(await slid()).toBe(await end());
+    });
+    await step("Copy puts the whole ID on the clipboard", async () => {
+      await facts.getByRole("button", { name: "Copy user ID" }).click();
+      await expect(facts.getByRole("button", { name: "Copied" })).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(ida.id);
+    });
+    await step("Drag the bar left to come back, and right to go to the end", async () => {
+      await drag(bar, -90);
+      expect(await slid()).toBe(0);
+      await drag(bar, 90);
+      expect(await slid()).toBe(await end());
+    });
+    await step("The arrow keys move it too", async () => {
+      await line.focus();
+      await page.keyboard.press("ArrowLeft");
+      await expect.poll(slid).toBeLessThan(await end());
+    });
+    await step("A double click selects the whole ID", async () => {
+      await line.dblclick();
+      expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe(ida.id);
+    });
+    await step("The page itself never moved sideways", async () => {
+      expect(
+        await page.evaluate(() => [scrollX, document.documentElement.scrollWidth - innerWidth <= 0]),
+      ).toEqual([0, true]);
+    });
+  },
+);
+
+test(
   "a user who signs in with codes and has not confirmed shows the matching badges",
   {
     tag: ["@console", "@users"],
