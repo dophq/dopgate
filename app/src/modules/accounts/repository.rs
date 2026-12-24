@@ -57,7 +57,7 @@ pub async fn find_by_id(
 ) -> Result<Option<AccountRow>, sqlx::Error> {
   sqlx::query_as(&format!(
     "SELECT {COLUMNS} FROM {} WHERE id = $1",
-    realm.accounts()
+    realm.people()
   ))
   .bind(id)
   .fetch_optional(executor)
@@ -72,7 +72,7 @@ pub async fn find_by_id_for_update(
 ) -> Result<Option<AccountRow>, sqlx::Error> {
   sqlx::query_as(&format!(
     "SELECT {COLUMNS} FROM {} WHERE id = $1 FOR UPDATE",
-    realm.accounts()
+    realm.people()
   ))
   .bind(id)
   .fetch_optional(connection)
@@ -87,7 +87,7 @@ pub async fn find_by_email(
 ) -> Result<Option<AccountRow>, sqlx::Error> {
   sqlx::query_as(&format!(
     "SELECT {COLUMNS} FROM {} WHERE email = $1",
-    realm.accounts()
+    realm.people()
   ))
   .bind(email)
   .fetch_optional(executor)
@@ -103,7 +103,7 @@ pub async fn find_by_email_for_update(
 ) -> Result<Option<AccountRow>, sqlx::Error> {
   sqlx::query_as(&format!(
     "SELECT {COLUMNS} FROM {} WHERE email = $1 FOR UPDATE",
-    realm.accounts()
+    realm.people()
   ))
   .bind(email)
   .fetch_optional(connection)
@@ -120,7 +120,7 @@ pub async fn lock_if_same_password(
 ) -> Result<bool, sqlx::Error> {
   sqlx::query(&format!(
     "SELECT 1 FROM {} WHERE id = $1 AND password_hash IS NOT DISTINCT FROM $2 FOR UPDATE",
-    realm.accounts()
+    realm.people()
   ))
   .bind(&checked.id)
   .bind(&checked.password_hash)
@@ -136,7 +136,7 @@ pub async fn mark_verified(
 ) -> Result<(), sqlx::Error> {
   sqlx::query(&format!(
     "UPDATE {} SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = $1",
-    realm.accounts()
+    realm.people()
   ))
   .bind(id)
   .execute(executor)
@@ -152,7 +152,7 @@ pub async fn record_sign_in(
 ) -> Result<(), sqlx::Error> {
   sqlx::query(&format!(
     "UPDATE {} SET last_sign_in_at = now(), failed_login_count = 0, locked_until = NULL WHERE id = $1",
-    realm.accounts()
+    realm.people()
   ))
   .bind(id)
   .execute(executor)
@@ -175,7 +175,7 @@ pub async fn record_failure(
        locked_until = CASE WHEN failed_login_count + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE locked_until END, \
        failed_login_count = CASE WHEN failed_login_count + 1 >= $2 THEN 0 ELSE failed_login_count + 1 END \
      WHERE id = $1 RETURNING locked_until IS NOT NULL AND locked_until > now()",
-    realm.accounts()
+    realm.people()
   ))
   .bind(id)
   .bind(max_attempts)
@@ -192,7 +192,7 @@ pub async fn set_password(
 ) -> Result<(), sqlx::Error> {
   sqlx::query(&format!(
     "UPDATE {} SET password_hash = $2, failed_login_count = 0, locked_until = NULL, updated_at = now() WHERE id = $1",
-    realm.accounts()
+    realm.people()
   ))
   .bind(id)
   .bind(password_hash)
@@ -209,7 +209,7 @@ pub async fn remove_password(
 ) -> Result<bool, sqlx::Error> {
   sqlx::query(&format!(
     "UPDATE {} SET password_hash = NULL, updated_at = now() WHERE id = $1 AND password_hash IS NOT NULL",
-    realm.accounts()
+    realm.people()
   ))
   .bind(id)
   .execute(executor)
@@ -226,7 +226,7 @@ pub async fn set_email(
 ) -> Result<(), sqlx::Error> {
   sqlx::query(&format!(
     "UPDATE {} SET email = $2, email_verified_at = now(), updated_at = now() WHERE id = $1",
-    realm.accounts()
+    realm.people()
   ))
   .bind(id)
   .bind(email)
