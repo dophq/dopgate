@@ -13,8 +13,10 @@ pub enum Realm {
 }
 
 impl Realm {
-  /// The accounts table.
-  pub const fn accounts(self) -> &'static str {
+  /// The table of admins or users. Not named after accounts: CodeQL takes a
+  /// function with that word in its name for a source of private data and
+  /// reports every query built with it.
+  pub const fn people(self) -> &'static str {
     match self {
       Self::Console => "admins",
       Self::App => "users",

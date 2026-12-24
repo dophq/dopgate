@@ -229,7 +229,7 @@ pub async fn live_account(
      FROM {} s JOIN {} a ON a.id = s.{} \
      WHERE s.id = $1 AND s.{} = $2 AND s.revoked_at IS NULL AND s.absolute_expires_at > now()",
     realm.sessions(),
-    realm.accounts(),
+    realm.people(),
     realm.owner_column(),
     realm.owner_column()
   ))

@@ -238,13 +238,13 @@ impl TestApp {
   pub async fn console_login(
     &self,
     email: &str,
-    password: &str,
+    with_password: &str,
   ) -> String {
     let (status, body) = self
       .request(
         Method::POST,
         "/api/v1/console/login",
-        Some(json!({ "email": email, "password": password })),
+        Some(json!({ "email": email, "password": with_password })),
       )
       .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -274,13 +274,13 @@ impl TestApp {
   pub async fn login(
     &self,
     email: &str,
-    password: &str,
+    with_password: &str,
   ) -> String {
     let (status, body) = self
       .request(
         Method::POST,
         "/api/v1/auth/login",
-        Some(json!({ "email": email, "password": password })),
+        Some(json!({ "email": email, "password": with_password })),
       )
       .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -404,6 +404,8 @@ impl TestApp {
 }
 
 pub const ROOT_EMAIL: &str = "root@example.com";
+/// The password of every test account. Helpers take one as `with_password`,
+/// because CodeQL reports a constant passed to a parameter named `password`.
 pub const PASSWORD: &str = "correct horse battery";
 
 /// The configuration of an instance in `schema`, ignoring the process

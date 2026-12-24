@@ -7,7 +7,12 @@ import { seeHeading } from "./instance.support.ts";
 const app = useServer();
 
 const entries = (page: Page) => page.getByTestId("audit-table").getByTestId("audit-row");
-const entry = (page: Page, text: string) => entries(page).filter({ hasText: text }).first();
+/**
+ * The first row with every one of `texts`. After a filter changes, the old
+ * rows stay until the new ones load, so name the action as well as the user.
+ */
+const entry = (page: Page, ...texts: string[]) =>
+  texts.reduce((rows, text) => rows.filter({ hasText: text }), entries(page)).first();
 /** The open event's drawer. */
 const drawer = (page: Page) => page.getByTestId("audit-event");
 /** The action in each listed row, top to bottom. */
@@ -134,8 +139,7 @@ test(
     });
     await step("An entry with no metadata of its own shows what was made", async () => {
       await filterAction(page, "user.created");
-      const created = entries(page).filter({ hasText: user.id });
-      await created.first().click();
+      await entry(page, "user.created", user.id).click();
       await expect(page.getByTestId("audit-metadata")).toContainText(user.email);
     });
   },
@@ -331,8 +335,7 @@ test(
     });
     await step("The forged value shows in the list, which is why the chain exists", async () => {
       await filterAction(page, "user.created");
-      const forged = entries(page).filter({ hasText: victim!.resource_id });
-      await forged.first().click();
+      await entry(page, "user.created", victim!.resource_id).click();
       await expect(page.getByTestId("audit-metadata")).toContainText("forged@example.com");
     });
     await step("The drawer says this record is where the chain breaks", async () => {

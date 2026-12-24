@@ -153,7 +153,11 @@ async fn only_the_first_reset_of_an_unconfirmed_account_deletes_its_tokens() {
       .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     for token in &tokens {
-      assert_eq!(app.trade(token).await, expected, "{password}: {token}");
+      assert_eq!(
+        app.trade(token).await,
+        expected,
+        "after {mails} emails: {token}"
+      );
     }
     session = app.login("ada@example.com", password).await;
   }

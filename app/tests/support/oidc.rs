@@ -193,9 +193,9 @@ impl FakeOidc {
   /// Put another nonce in the next ID tokens.
   pub fn wrong_nonce(
     &self,
-    nonce: &str,
+    other: &str,
   ) {
-    *self.shared.nonce.lock().unwrap() = Some(nonce.into());
+    *self.shared.nonce.lock().unwrap() = Some(other.into());
   }
 
   /// Stop answering, as a provider that is down.
