@@ -7,7 +7,7 @@ Dopgate runs in your infrastructure as one container next to your app. It keeps 
 ## Quick reference
 
 - Source, docs, and issues: [github.com/dopbasehq/dopgate](https://github.com/dopbasehq/dopgate)
-- Tags: `latest`, and for every release its version and its minor line, such as `0.1.0` and `0.1`
+- Tags: `latest`, and for every release its version and its minor line, such as `0.1.1` and `0.1`
 - Platforms: `linux/amd64` and `linux/arm64`
 - Needs: a PostgreSQL database
 - Port: `8850`
@@ -17,12 +17,13 @@ Dopgate runs in your infrastructure as one container next to your app. It keeps 
 
 - Auth for AI agents. Each agent has an account of its own and signs in with its own token. Its JWT carries `kind: agent`, its owner, and the capabilities the owner gave it.
 - User authentication: sign-up and sign-in by password or emailed 6-digit code, email verification, password reset, sessions, and single-use refresh tokens.
+- [Single sign-on](https://github.com/dopbasehq/dopgate/blob/main/docs/guide/single-sign-on.md) through Google, GitHub, Keycloak, Microsoft, Okta, or any OpenID Connect provider, several at once. Set up through the API.
 - JWT authentication your backend checks offline, against the key set at `/.well-known/jwks.json`.
 - A hash-chained audit log, so an edited or deleted record shows up when you verify the chain.
 - Argon2id password hashes, tokens and codes stored only as hashes, rate limits, and account lockout.
 - An admin console built into the binary, served at `/`.
 
-Single sign-on and multi-factor authentication are planned and are not in this image yet. [Product status](https://github.com/dopbasehq/dopgate/blob/main/docs/guide/product-status.md) lists what works today.
+Multi-factor authentication is planned and is not in this image yet. [Product status](https://github.com/dopbasehq/dopgate/blob/main/docs/guide/product-status.md) lists what works today.
 
 ## Start Dopgate with Docker Compose
 
