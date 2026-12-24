@@ -110,10 +110,12 @@ test(
     await openAs(page, await app.root(), "/sso/new?provider=okta");
     await step("Pick another provider after typing", async () => {
       await page.getByLabel("Client ID").fill("okta-client");
-      await page.getByRole("link", { name: "Change" }).click();
+      await page.getByLabel("Client secret", { exact: true }).fill(app.value());
+      await page.getByRole("button", { name: "Change" }).click();
       await page.getByTestId("provider-tiles").getByRole("link", { name: "GitHub" }).click();
       await seeHeading(page, "Add GitHub");
       await expect(page.getByLabel("Client ID")).toHaveValue("");
+      await expect(page.getByLabel("Client secret", { exact: true })).toHaveValue("");
       await expect(page.getByLabel("Issuer URL")).toHaveCount(0);
     });
     await step("A client ID and secret are enough", async () => {
