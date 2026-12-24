@@ -20,9 +20,11 @@ use crate::{
   models::{Realm, Role, User},
   modules::{
     accounts::repository::{self as accounts, AccountRow},
+    agents::repository as agents,
     audit,
     auth::model::AuthTokens,
     email_templates,
+    personal_tokens::repository as personal_tokens,
     sessions::{self, model::SignInMethod},
     settings,
     users::repository as users,
@@ -263,7 +265,7 @@ pub async fn confirm(
     Purpose::EmailVerify | Purpose::Login => {
       let (mut tx, _row) =
         consume(state, Realm::App, request.purpose, &email, &request.code).await?;
-      let user = match accounts::find_by_email(&mut *tx, Realm::App, &email).await? {
+      let user = match accounts::find_by_email_for_update(&mut tx, Realm::App, &email).await? {
         Some(user) => user,
         None if request.purpose == Purpose::Login => create_passwordless(&mut tx, &email).await?,
         None => {
@@ -278,11 +280,26 @@ pub async fn confirm(
       }
       if !user.is_verified() {
         accounts::mark_verified(&mut *tx, Realm::App, &user.id).await?;
-        audit::service::record(
-          &mut tx,
-          audit::service::Event::user(&user.id, &user.email, "user.email_verified"),
-        )
-        .await?;
+        let event = audit::service::Event::user(&user.id, &user.email, "user.email_verified");
+        // Anyone can sign up with someone else's email. A sign-in code shows
+        // who reads the inbox and nothing about who chose the password. The
+        // sign-up code keeps it: that code finishes the sign-up that set it.
+        let event = if request.purpose == Purpose::Login {
+          let password_removed = accounts::remove_password(&mut *tx, Realm::App, &user.id).await?;
+          let sessions_ended =
+            sessions::service::revoke_all(&mut tx, Realm::App, &user.id, None, "email_verified")
+              .await?;
+          let removed = remove_unproven_access(&mut tx, &user.id).await?;
+          event.metadata(serde_json::json!({
+            "passwordRemoved": password_removed,
+            "sessionsEnded": sessions_ended,
+            "personalTokensDeleted": removed.personal_tokens,
+            "agentsDeleted": removed.agents,
+          }))
+        } else {
+          event
+        };
+        audit::service::record(&mut tx, event).await?;
       }
       let grant = sessions::service::start(
         &mut tx,
@@ -311,6 +328,27 @@ pub async fn confirm(
       "A password reset code can't be confirmed on its own. It is used together with the new password.",
     )),
   }
+}
+
+/// What [`remove_unproven_access`] deleted.
+pub struct RemovedAccess {
+  pub personal_tokens: u64,
+  pub agents: u64,
+}
+
+/// Take away what could still open or move a user's account after its
+/// password and sessions are gone: personal tokens, agents, and codes not
+/// used yet, such as one for an email change. For the first time someone
+/// proves they read the inbox, since all of it was made before that.
+pub async fn remove_unproven_access(
+  tx: &mut PgConnection,
+  user_id: &str,
+) -> Result<RemovedAccess, HttpError> {
+  repository::consume_all(&mut *tx, Realm::App, user_id).await?;
+  Ok(RemovedAccess {
+    personal_tokens: personal_tokens::delete_all(&mut *tx, user_id).await?,
+    agents: agents::delete_all_of_user(&mut *tx, user_id).await?,
+  })
 }
 
 /// A member account for a first sign-in by code, when settings allow it.

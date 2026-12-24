@@ -64,6 +64,12 @@ The answer has the same tokens as a password sign-in. A code sign-in also marks 
 
 The code limits from [sign-up](/guide/sign-up-and-verification#confirm-the-code) apply here too. By default that is 10 minutes, 5 wrong tries, one code per purpose every 60 seconds, and 5 codes per email per hour.
 
+### The first code on an unverified account
+
+Anyone can sign up with an email that isn't theirs. So the first time someone signs in with a code on an account that was never verified, Dopgate removes everything made before that sign-in: the password, the sessions, the personal tokens, the agents, and any code not used yet. The person stays signed in, and `hasPassword` is `false` until they [set a password](/guide/password-reset).
+
+This also happens when the same person chose the password and never confirmed the email, and when an admin created the account with a password and `emailVerified` off. Later code sign-ins remove nothing. Neither does the `email_verify` code from [sign-up](/guide/sign-up-and-verification#confirm-the-code).
+
 ## Signing up with a code
 
 When both `signup.enabled` and `signup.passwordlessSignup` are on, a `login` code also goes to emails that have no account yet. Confirming it creates a user with a verified email and no password, and signs the user in. The audit log records `user.signed_up` with `"method": "otp"`.
