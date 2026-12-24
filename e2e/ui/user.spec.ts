@@ -133,6 +133,47 @@ test(
   },
 );
 
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test(
+    "a finger on the bar under a long ID slides it",
+    {
+      tag: ["@console", "@users"],
+      annotation: about(
+        "Swiping the ID itself is the browser's own scrolling. The bar under it answers to a finger too, and moves the ID the way a scrollbar does.",
+      ),
+    },
+    async ({ page }) => {
+      const ida = await plainUser(app);
+      await openAs(page, await app.root(), `/users/${ida.id}`);
+      const facts = page.getByTestId("user-facts");
+      const line = facts.getByRole("group", { name: "User ID" });
+      const slid = () => line.evaluate((el) => el.scrollLeft);
+      const touch = await page.context().newCDPSession(page);
+      /** Puts a finger on the bar, moves it sideways by `by` and lifts it. */
+      const swipe = async (by: number) => {
+        const box = (await facts.getByTestId("copy-line-bar").boundingBox())!;
+        const at = (x: number) => [{ x: box.x + box.width / 2 + x, y: box.y + box.height / 2 }];
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+        for (const part of [0.25, 0.5, 0.75, 1])
+          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(by * part) });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await step("Swipe the bar right to see the end of the ID", async () => {
+        await swipe(90);
+        await expect
+          .poll(slid)
+          .toBe(await line.evaluate((el) => el.scrollWidth - el.clientWidth));
+      });
+      await step("Swipe it left to come back", async () => {
+        await swipe(-90);
+        await expect.poll(slid).toBe(0);
+      });
+    },
+  );
+});
+
 test(
   "a user who signs in with codes and has not confirmed shows the matching badges",
   {
