@@ -126,7 +126,7 @@ test(
   async ({ page }) => {
     const sam = await app.admin("sam");
     await openAs(page, sam, "/users");
-    await step("All seven links are in the sidebar", async () => {
+    await step("Every link is in the sidebar", async () => {
       for (const target of PAGES) {
         await expect(nav(page, target.link)).toBeVisible();
       }
