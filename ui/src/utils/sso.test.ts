@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { splitDomains, ssoStartUrl, testFailure } from "./sso";
+import {
+  issuerChanged,
+  outsideDomains,
+  splitDomains,
+  ssoStartUrl,
+  testFailure,
+} from "./sso";
+import { ssoGuide } from "./ssoGuides";
 
 describe("splitDomains", () => {
   it("reads domains the way the server stores them", () => {
@@ -26,31 +33,66 @@ describe("ssoStartUrl", () => {
   });
 });
 
+const google = { vendor: "Google" };
+
 describe("testFailure", () => {
   it.each([
-    ["failed", "Google turned down the sign-in"],
+    ["failed", "The sign-in at Google didn't go through"],
     ["cancelled", "You cancelled at Google"],
     ["provider_unavailable", "Dopgate couldn't reach Google"],
     ["email_unverified", "Google didn't confirm this email"],
     ["expired", "The test ran out of time"],
     ["rate_limited", "Too many sign-ins from this address"],
   ])("explains %s", (reason, title) => {
-    expect(testFailure(reason, "Google").title).toBe(title);
+    expect(testFailure(reason, google).title).toBe(title);
   });
 
   it("points to the audit log for a reason it doesn't know", () => {
-    expect(testFailure("<b>made up</b>", "Google")).toEqual({
+    expect(testFailure("<b>made up</b>", google)).toEqual({
       title: "The test didn't work",
       text: "Test again. The audit log has the details.",
     });
   });
 
   it("starts a sentence with a capital when the provider has no name", () => {
-    expect(testFailure("failed", "your provider").title).toBe(
-      "Your provider turned down the sign-in",
+    const other = { vendor: "your provider" };
+    expect(testFailure("email_unverified", other).title).toBe(
+      "Your provider didn't confirm this email",
     );
-    expect(testFailure("cancelled", "your provider").title).toBe(
+    expect(testFailure("cancelled", other).title).toBe(
       "You cancelled at your provider",
     );
+  });
+
+  it("names the claims to add when Microsoft doesn't confirm an email", () => {
+    const microsoft = ssoGuide({ id: "microsoft", label: "", hint: "" });
+    expect(testFailure("email_unverified", microsoft).text).toContain(
+      "email and xms_edov",
+    );
+    expect(testFailure("email_unverified", google).text).toBe(
+      "Test again with an account whose email is verified.",
+    );
+  });
+});
+
+describe("outsideDomains", () => {
+  it.each([
+    ["ana@acme.com", ["acme.com"], false],
+    ["ana@Acme.com", ["acme.com"], false],
+    ["ana@gmail.com", ["acme.com", "acme.dev"], true],
+    ["ana@eu.acme.com", ["acme.com"], true],
+    ["ana@gmail.com", [], false],
+  ])("%s with %j is %s", (email, allowed, outside) => {
+    expect(outsideDomains(email, allowed)).toBe(outside);
+  });
+});
+
+describe("issuerChanged", () => {
+  it.each([
+    ["https://id.acme.com/", " https://id.acme.com ", false],
+    ["https://id.acme.com", "https://id.acme.com/", false],
+    ["https://id.acme.com/a", "https://id.acme.com/b", true],
+  ])("from %s to %j is %s", (saved, typed, changed) => {
+    expect(issuerChanged(saved, typed)).toBe(changed);
   });
 });

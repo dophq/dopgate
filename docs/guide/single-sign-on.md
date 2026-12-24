@@ -28,7 +28,7 @@ Root and admins add providers in the [console](/guide/admin-console), under **Au
 
 3. Paste the client ID and client secret, and the issuer URL if the page asks for it. Dopgate encrypts the secret and never shows it again.
 4. Check who can sign in. You can limit the provider to some email domains, change its button label, and choose whether a first sign-in creates an account.
-5. Choose **Save and test sign-in**. You sign in at the provider once and come back to the console, which says if it worked. The test makes no account and no link.
+5. Choose **Save and test sign-in**. You sign in at the provider once and come back to the console, which says if it worked. The test makes no account and no link. It doesn't check the allowed domains, but the page tells you when the email you tested with isn't on one.
 6. Choose **Turn on**. Until then, your users can't use the provider.
 
 A provider turns on only after a test has passed. **Save without testing** keeps it off for later.
@@ -251,7 +251,7 @@ The browser comes back to `redirectUrl` with `?linked=<provider id>` or `?error=
 
 `DELETE /api/v1/auth/sso/identities/{id}` disconnects a provider. It always works, even for the last link of an account without a password: the user can still sign in with an emailed code.
 
-Admins see a user's links on the user's page in the console, under **Connected providers**, and can disconnect them there. The API has the same: `GET /api/v1/admin/users/{id}/identities` lists them and `DELETE /api/v1/admin/users/{id}/identities/{identity_id}` removes one.
+Admins see a user's links on the user's page in the console, under **Connected providers**, and can disconnect them there. The console asks first, and warns when the link has a different email than the account: signing in there then doesn't open the account again, and can make a new one. The API has the same: `GET /api/v1/admin/users/{id}/identities` lists them and `DELETE /api/v1/admin/users/{id}/identities/{identity_id}` removes one.
 
 ## Turning a provider off or removing it
 

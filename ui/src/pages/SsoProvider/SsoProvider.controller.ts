@@ -12,12 +12,29 @@ import type { SsoProvider } from "~/services/types";
 import { ssoPresetsQuery, ssoProvidersQuery } from "~/queries/admin";
 import { useInvalidate } from "~/queries/invalidate";
 import { formatDateTime, formatRelativeTime } from "~/utils/format";
-import { splitDomains, ssoStartUrl, ssoState, testFailure } from "~/utils/sso";
+import {
+  issuerChanged,
+  outsideDomains,
+  splitDomains,
+  ssoStartUrl,
+  ssoState,
+  testFailure,
+} from "~/utils/sso";
 import { asksForIssuer, ssoGuide } from "~/utils/ssoGuides";
 import type { Fact } from "~/components/app/FactList.vue";
 
 /** Actions that ask before they run. */
 export type ProviderConfirm = "disable" | "remove" | "connection";
+
+export interface ConfirmCopy {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  confirmWord?: string;
+}
+
+/** A test sign-in has to be finished within 10 minutes. */
+const JUST_NOW_MS = 10 * 60 * 1000;
 
 /**
  * Provider page controller: finish setting a provider up with a test
@@ -95,14 +112,26 @@ export function useSsoProviderController() {
       "",
     );
 
-  // Anyone can write `?tested=1`; the server's record is what counts.
-  const justTested = computed(
-    () => saysTested.value && provider.value?.testedAt != null,
-  );
+  // Anyone can write `?tested=1`, and a bookmark can keep it, so the
+  // server's own record has to show a pass from just now.
+  const justTested = computed(() => {
+    const at = provider.value?.testedAt;
+    return (
+      saysTested.value &&
+      at != null &&
+      Date.now() - new Date(at).getTime() < JUST_NOW_MS
+    );
+  });
   const failure = computed(() =>
     failedReason.value && guide.value
-      ? testFailure(failedReason.value, guide.value.vendor)
+      ? testFailure(failedReason.value, guide.value)
       : null,
+  );
+  /** Who passed the test couldn't sign in to the app with that email. */
+  const testerShutOut = computed(
+    () =>
+      provider.value !== null &&
+      outsideDomains(provider.value.testedEmail, provider.value.allowedDomains),
   );
 
   // Drafts follow the loaded provider until edited.
@@ -153,7 +182,7 @@ export function useSsoProviderController() {
     const saved = provider.value;
     const changes: SsoProviderChanges = {};
     if (!saved) return changes;
-    if (asksIssuer.value && issuer.value.trim() !== saved.issuer)
+    if (asksIssuer.value && issuerChanged(saved.issuer, issuer.value))
       changes.issuer = issuer.value.trim();
     if (clientId.value.trim() !== saved.clientId)
       changes.clientId = clientId.value.trim();
@@ -210,6 +239,7 @@ export function useSsoProviderController() {
     clearMessages();
     try {
       const { url } = await startSsoTest(id.value);
+      if (left) return;
       window.location.assign(url);
       // Stays busy: the browser is on its way to the provider.
     } catch (cause) {
@@ -217,6 +247,9 @@ export function useSsoProviderController() {
       busy.value = null;
     }
   }
+
+  let left = false;
+  onBeforeUnmount(() => (left = true));
 
   // Coming back with the Back button can restore this page as it was left,
   // with the test still "starting".
@@ -333,9 +366,62 @@ export function useSsoProviderController() {
   // Confirmed actions
   const confirming = ref<ProviderConfirm | null>(null);
   const confirmError = ref<string | null>(null);
+  // Written when the dialog opens. The provider changes or goes away while
+  // the dialog is still on screen.
+  const confirmCopy = ref<ConfirmCopy>({
+    title: "",
+    description: "",
+    confirmLabel: "",
+  });
+
+  function describe(kind: ProviderConfirm, shown: SsoProvider): ConfirmCopy {
+    const name = shown.displayName;
+    const linked = shown.linkedAccounts;
+    const accounts = linked === 1 ? "account" : "accounts";
+    const stay = `The ${linked} linked ${accounts} ${linked === 1 ? "stays" : "stay"} linked`;
+    if (kind === "remove")
+      return {
+        title: `Remove ${name}?`,
+        description:
+          linked > 0
+            ? `This disconnects ${linked} ${accounts}. The accounts stay, and people can still sign in with a password or an emailed code.`
+            : "No accounts are linked to it. This can't be undone.",
+        confirmLabel: "Remove provider",
+        confirmWord: name,
+      };
+    if (kind === "connection" && disconnects.value > 0) {
+      const cut = `disconnects its ${linked} linked ${accounts}. The accounts stay.`;
+      return {
+        title: "Save the new issuer?",
+        description: shown.enabled
+          ? `This turns ${name} off until a new test passes and ${cut}`
+          : `This ${cut}`,
+        confirmLabel: "Save and disconnect",
+      };
+    }
+    if (kind === "connection")
+      return {
+        title: `Save and turn ${name} off?`,
+        description:
+          `People can't sign in with ${name} until a new test passes.` +
+          (linked > 0 ? ` ${stay}.` : ""),
+        confirmLabel: "Save and turn off",
+      };
+    return {
+      title: `Turn ${name} off?`,
+      description:
+        `People can't sign in with ${name} until you turn it back on. ` +
+        (linked > 0
+          ? `${stay}, and you won't need a new test.`
+          : "You won't need a new test."),
+      confirmLabel: "Turn off",
+    };
+  }
 
   function ask(kind: ProviderConfirm): void {
+    if (!provider.value) return;
     confirmError.value = null;
+    confirmCopy.value = describe(kind, provider.value);
     confirming.value = kind;
   }
 
@@ -368,7 +454,10 @@ export function useSsoProviderController() {
       }
       confirming.value = null;
     } catch (cause) {
-      confirmError.value = await fail(cause, "That didn't work. Try again.");
+      const message = await fail(cause, "That didn't work. Try again.");
+      // The page says that the provider is gone.
+      if (hasCode(cause, "SSO_PROVIDER_NOT_FOUND")) confirming.value = null;
+      else confirmError.value = message;
     } finally {
       busy.value = null;
     }
@@ -414,6 +503,7 @@ export function useSsoProviderController() {
     state,
     justTested,
     failure,
+    testerShutOut,
     domains,
     displayName,
     allowSignup,
@@ -435,11 +525,11 @@ export function useSsoProviderController() {
     turnOn,
     saveAccess,
     discardAccess,
-    disconnects,
     saveConnection,
     discardConnection,
     confirming,
     confirmError,
+    confirmCopy,
     ask,
     cancelConfirm,
     confirm,

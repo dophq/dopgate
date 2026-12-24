@@ -30,6 +30,8 @@ export interface SsoGuide {
   detailsNote?: string;
   clientIdHint?: string;
   issuerHint?: string;
+  /** What to check when it didn't confirm an email, if that isn't obvious. */
+  unconfirmedHint?: string;
   /** Who gets in while no domain is listed. */
   anyone: string;
   /** Left out when the brand's rules don't allow showing it. */
@@ -76,6 +78,8 @@ const GUIDES: Record<string, SsoGuide> = {
     detailsNote: "The client ID and tenant ID are on the app's Overview page.",
     clientIdHint: "Application (client) ID on the app's Overview page.",
     issuerHint: "Put your Directory (tenant) ID in place of <tenant-id>.",
+    unconfirmedHint:
+      "Check that the app's ID token has the optional claims email and xms_edov, and that your tenant owns the email's domain. Then test again.",
     anyone: "anyone in your Entra tenant",
     logo: MicrosoftLogo,
   },

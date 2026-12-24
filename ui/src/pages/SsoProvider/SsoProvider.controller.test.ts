@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as adminApi from "~/services/admin.api";
 import type { SsoProvider, SsoProviderList } from "~/services/types";
-import { mountController, settle } from "~/tests/mount-controller";
+import { deferred, mountController, settle } from "~/tests/mount-controller";
 import {
   apiError,
   CALLBACK_URL,
@@ -36,6 +36,7 @@ beforeEach(() => {
   leave = vi.spyOn(window.location, "assign").mockImplementation(() => {});
   vi.mocked(adminApi.fetchSsoPresets).mockResolvedValue(ssoPresets);
   vi.mocked(adminApi.startSsoTest).mockResolvedValue({ url: TEST_URL });
+  vi.mocked(adminApi.deleteSsoProvider).mockResolvedValue(null);
   vi.mocked(adminApi.updateSsoProvider).mockImplementation(
     async (_id, changes) => (stored = { ...stored, ...changes }),
   );
@@ -45,7 +46,7 @@ afterEach(() => {
   window.history.replaceState(null, "");
 });
 
-async function mountWith(
+async function mountPage(
   provider: Partial<SsoProvider> = {},
   server: Partial<SsoProviderList> = {},
 ) {
@@ -58,17 +59,34 @@ async function mountWith(
     ...server,
   }));
   signInAs();
-  const { controller } = mountController(useSsoProviderController);
+  const mounted = mountController(useSsoProviderController);
   await settle();
-  return controller;
+  return mounted;
 }
+
+const mountWith = async (...args: Parameters<typeof mountPage>) =>
+  (await mountPage(...args)).controller;
+
+/** Another admin removes the provider: the next read doesn't have it. */
+function removeElsewhere() {
+  vi.mocked(adminApi.fetchSsoProviders).mockResolvedValue({
+    callbackUrl: CALLBACK_URL,
+    canStoreSecrets: true,
+    publicUrlSecure: true,
+    providers: [],
+  });
+  return apiError(404, "SSO_PROVIDER_NOT_FOUND", "No such provider.");
+}
+
+const minutesAgo = (minutes: number) =>
+  new Date(Date.now() - minutes * 60_000).toISOString();
 
 const sent = () => vi.mocked(adminApi.updateSsoProvider).mock.calls[0]?.[1];
 
 describe("coming back from a test", () => {
   it("shows a passed test and drops it from the address", async () => {
     route.query = { tested: "1" };
-    const c = await mountWith({ enabled: false });
+    const c = await mountWith({ enabled: false, testedAt: minutesAgo(1) });
     expect(c.justTested.value).toBe(true);
     expect(replace).toHaveBeenCalledWith({
       name: "sso-provider",
@@ -76,17 +94,27 @@ describe("coming back from a test", () => {
     });
   });
 
-  it("doesn't believe an address that says a test passed", async () => {
+  it.each([
+    ["never passed", null],
+    ["passed long ago", minutesAgo(60)],
+  ])("doesn't believe the address when the test %s", async (_, testedAt) => {
     route.query = { tested: "1" };
-    const c = await mountWith({ enabled: false, testedAt: null });
+    const c = await mountWith({ enabled: false, testedAt });
     expect(c.justTested.value).toBe(false);
-    expect(c.state.value).toBe("untested");
+  });
+
+  it("notices that the tester's own email is shut out", async () => {
+    const c = await mountWith({ enabled: false, testedEmail: "ana@gmail.com" });
+    expect(c.testerShutOut.value).toBe(true);
+    expect(c.blocked.value).toBeNull();
   });
 
   it("explains a failed retest and keeps the provider on", async () => {
     route.query = { error: "failed" };
     const c = await mountWith();
-    expect(c.failure.value?.title).toBe("Keycloak turned down the sign-in");
+    expect(c.failure.value?.title).toBe(
+      "The sign-in at Keycloak didn't go through",
+    );
     expect(c.state.value).toBe("on");
   });
 
@@ -106,6 +134,17 @@ describe("testing and turning on", () => {
     expect(leave).toHaveBeenCalledWith(TEST_URL);
   });
 
+  it("doesn't leave for the provider once the page is closed", async () => {
+    const { promise, resolve } = deferred<{ url: string }>();
+    vi.mocked(adminApi.startSsoTest).mockReturnValue(promise);
+    const { controller, unmount } = await mountPage({ enabled: false });
+    const testing = controller.test();
+    unmount();
+    resolve({ url: TEST_URL });
+    await testing;
+    expect(leave).not.toHaveBeenCalled();
+  });
+
   it("can test again after the browser restores the page", async () => {
     const c = await mountWith({ enabled: false, testedAt: null });
     await c.test();
@@ -123,6 +162,18 @@ describe("testing and turning on", () => {
     expect(sent()).toEqual({ enabled: true });
     expect(c.state.value).toBe("on");
     expect(c.failure.value).toBeNull();
+  });
+
+  it("says why it stays off and shows what changed since the test", async () => {
+    vi.mocked(adminApi.updateSsoProvider).mockImplementation(async () => {
+      stored = { ...stored, testedAt: null };
+      throw apiError(409, "SSO_NOT_TESTED", "Test it first.");
+    });
+    const c = await mountWith({ enabled: false });
+    await c.turnOn();
+    expect(c.error.value).toBe("Test it first.");
+    expect(c.notice.value).toBeNull();
+    expect(c.state.value).toBe("untested");
   });
 
   it.each([
@@ -172,6 +223,29 @@ describe("saving changes", () => {
     expect(c.connectionDirty.value).toBe(true);
   });
 
+  it("shows a refused domain in the card and keeps what was typed", async () => {
+    vi.mocked(adminApi.updateSsoProvider).mockRejectedValue(
+      apiError(422, "SSO_PROVIDER_INVALID", '"acme" isn\'t a domain.'),
+    );
+    const c = await mountWith();
+    c.domains.value = "acme";
+    await c.saveAccess();
+    expect(c.accessError.value).toBe('"acme" isn\'t a domain.');
+    expect(c.domains.value).toBe("acme");
+    expect(c.saved.value).toBeNull();
+  });
+
+  it("puts every field of Who can sign in back on Discard", async () => {
+    const c = await mountWith();
+    c.domains.value = "other.com";
+    c.displayName.value = "Other";
+    c.allowSignup.value = false;
+    c.discardAccess();
+    expect(c.domains.value).toBe("acme.com");
+    expect(c.displayName.value).toBe("Acme SSO");
+    expect(c.allowSignup.value).toBe(true);
+  });
+
   it("saves the connection of a provider nobody uses without asking", async () => {
     const c = await mountWith({ enabled: false, linkedAccounts: 0 });
     c.clientSecret.value = " new-secret ";
@@ -186,7 +260,7 @@ describe("saving changes", () => {
     c.clientSecret.value = "new-secret";
     await c.saveConnection();
     expect(c.confirming.value).toBe("connection");
-    expect(c.disconnects.value).toBe(0);
+    expect(c.confirmCopy.value.title).toBe("Save and turn Acme SSO off?");
     expect(adminApi.updateSsoProvider).not.toHaveBeenCalled();
     await c.confirm();
     expect(sent()).toEqual({ clientSecret: "new-secret" });
@@ -197,7 +271,28 @@ describe("saving changes", () => {
     c.issuer.value = "https://id.acme.com/realms/other";
     await c.saveConnection();
     expect(c.confirming.value).toBe("connection");
-    expect(c.disconnects.value).toBe(38);
+    expect(c.confirmCopy.value).toMatchObject({
+      title: "Save the new issuer?",
+      description:
+        "This disconnects its 38 linked accounts. The accounts stay.",
+    });
+  });
+
+  it("doesn't count a slash at the end as a new issuer", async () => {
+    const c = await mountWith();
+    c.issuer.value = "https://id.acme.com/realms/main/";
+    expect(c.connectionDirty.value).toBe(false);
+  });
+
+  it("shows a taken client ID above the buttons", async () => {
+    vi.mocked(adminApi.updateSsoProvider).mockRejectedValue(
+      apiError(409, "SSO_PROVIDER_TAKEN", "Another provider uses these."),
+    );
+    const c = await mountWith({ enabled: false, linkedAccounts: 0 });
+    c.clientId.value = "other";
+    await c.saveConnection();
+    expect(c.connectionError.value).toBe("Another provider uses these.");
+    expect(c.issuerError.value).toBeNull();
   });
 
   it("shows a refused issuer on its field and closes the dialog", async () => {
@@ -233,30 +328,52 @@ describe("turning off and removing", () => {
 
   it("keeps the dialog open and says why when removing fails", async () => {
     vi.mocked(adminApi.deleteSsoProvider).mockRejectedValue(
-      apiError(500, "INTERNAL", "The database is away."),
+      apiError(500, "INTERNAL_ERROR", "The database is away."),
     );
     const c = await mountWith();
     c.ask("remove");
     await c.confirm();
     expect(c.confirming.value).toBe("remove");
-    expect(c.confirmError.value).toBe("The database is away.");
+    expect(c.confirmError.value).toBe("That didn't work. Try again.");
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("closes the dialog, wording unchanged, when the provider is already gone", async () => {
+    const c = await mountWith();
+    c.ask("remove");
+    vi.mocked(adminApi.deleteSsoProvider).mockRejectedValue(removeElsewhere());
+    await c.confirm();
+    expect(c.confirming.value).toBeNull();
+    expect(c.confirmCopy.value.title).toBe("Remove Acme SSO?");
+    expect(c.missing.value).toBe(true);
   });
 
   it("says so when another admin removed the provider meanwhile", async () => {
     const c = await mountWith();
     expect(c.missing.value).toBe(false);
-    vi.mocked(adminApi.fetchSsoProviders).mockResolvedValue({
-      callbackUrl: CALLBACK_URL,
-      canStoreSecrets: true,
-      publicUrlSecure: true,
-      providers: [],
-    });
-    vi.mocked(adminApi.startSsoTest).mockRejectedValue(
-      apiError(404, "SSO_PROVIDER_NOT_FOUND", "No such provider."),
-    );
+    vi.mocked(adminApi.startSsoTest).mockRejectedValue(removeElsewhere());
     await c.test();
     await settle();
     expect(c.missing.value).toBe(true);
   });
+});
+
+it("says why nothing loads, and shows the provider after Try again", async () => {
+  signInAs();
+  vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(
+    apiError(500, "INTERNAL_ERROR", "Internal error."),
+  );
+  const { controller: c } = mountController(useSsoProviderController);
+  await settle();
+  expect(c.loadError.value).toBe("Couldn't load this provider.");
+  expect(c.missing.value).toBe(false);
+  vi.mocked(adminApi.fetchSsoProviders).mockResolvedValue({
+    callbackUrl: CALLBACK_URL,
+    canStoreSecrets: true,
+    publicUrlSecure: true,
+    providers: [ssoProviderFixture()],
+  });
+  await c.reload();
+  expect(c.loadError.value).toBeNull();
+  expect(c.provider.value?.id).toBe("sso_acme");
 });
