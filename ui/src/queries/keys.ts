@@ -25,6 +25,7 @@ export const keys = {
     one: (id: string): EntryKey => ["users", "one", id],
     sessions: (id: string): EntryKey => ["users", "sessions", id],
     tokens: (id: string): EntryKey => ["users", "tokens", id],
+    identities: (id: string): EntryKey => ["users", "identities", id],
   },
   agents: {
     root: ["agents"] as EntryKey,

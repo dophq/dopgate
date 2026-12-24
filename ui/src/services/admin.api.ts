@@ -14,6 +14,7 @@ import type {
   Session,
   Settings,
   SigningKey,
+  SsoIdentity,
   SsoPreset,
   SsoProvider,
   SsoProviderList,
@@ -108,6 +109,24 @@ export function fetchUserSessions(
   signal?: AbortSignal,
 ): Promise<Session[]> {
   return api(`${userPath(id)}/sessions`, { signal });
+}
+
+/** The provider accounts a user can sign in with. */
+export function fetchUserIdentities(
+  id: string,
+  signal?: AbortSignal,
+): Promise<SsoIdentity[]> {
+  return api(`${userPath(id)}/identities`, { signal });
+}
+
+/** Disconnects one. The account and its sessions stay. */
+export function deleteUserIdentity(
+  id: string,
+  identityId: string,
+): Promise<null> {
+  return api(`${userPath(id)}/identities/${encodeURIComponent(identityId)}`, {
+    method: "DELETE",
+  });
 }
 
 export function revokeUserSessions(id: string): Promise<null> {

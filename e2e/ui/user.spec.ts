@@ -1,8 +1,11 @@
 import { about, expect, step, test, useServer } from "../harness/index.ts";
 import { openAs } from "../harness/helpers.ts";
+import { person } from "../harness/oidc.ts";
+import { readyProvider, signedIn, SSO_ENV, useOidc } from "../harness/sso.ts";
 import { plainUser, userRow } from "./people.support.ts";
 
-const app = useServer();
+const app = useServer({ env: SSO_ENV });
+const newOidc = useOidc(app);
 
 /** What the service key reads from a user, for checking what the page saved. */
 async function stored(id: string) {
@@ -632,6 +635,44 @@ test(
       await page.getByRole("dialog", { name: "Turn off this account?" }).getByRole("button", { name: "Turn off" }).click();
       await expect(page.getByText("Account turned off. Its sessions have ended.")).toBeVisible();
       expect((await stored(pat.id)).status).toBe("disabled");
+    });
+  },
+);
+
+test(
+  "a provider the user signed in with is listed, and an admin can disconnect it",
+  {
+    tag: ["@console", "@users", "@sso"],
+    annotation: about(
+      "Someone signs in through a provider, which makes their account. Their page lists the provider with the email they use there, and the session names it. After Disconnect the link is gone on the server, the account and its session stay, and the next sign-in there with the same email links it back.",
+    ),
+  },
+  async ({ page }) => {
+    const idp = await newOidc();
+    const provider = await readyProvider(app, idp, { displayName: "Acme SSO" });
+    const email = `${app.uniq("ana")}@dopbase.com`;
+    const { user } = await signedIn(app, idp, provider, person("ana", email));
+    const root = await app.root();
+    const linked = async () =>
+      (await root.api.get(`/admin/users/${user.id}/identities`, { record: false })).data.length;
+    await openAs(page, root, `/users/${user.id}`);
+    const row = page.getByTestId("user-identity");
+    await step("The card and the session name the provider", async () => {
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText(["Acme SSO"]);
+      await expect(row).toContainText([email]);
+      await expect(page.getByTestId("user-session")).toContainText(["Acme SSO"]);
+    });
+    await step("Disconnect removes the link and leaves the session", async () => {
+      await row.getByRole("button", { name: "Disconnect Acme SSO" }).click();
+      await expect(page.getByText("No connected providers.")).toBeVisible();
+      expect(await linked()).toBe(0);
+      await expect(page.getByTestId("user-session")).toHaveCount(1);
+    });
+    await step("Signing in there again links the same account", async () => {
+      const again = await signedIn(app, idp, provider, person("ana", email));
+      expect(again.user.id).toBe(user.id);
+      expect(await linked()).toBe(1);
     });
   },
 );

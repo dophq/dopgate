@@ -92,6 +92,8 @@ export interface AgentWithToken {
 export interface Session {
   id: string;
   method: "password" | "otp" | "sso";
+  /** The button label of an `sso` session's provider while it exists. */
+  provider: string | null;
   ipAddress: string | null;
   userAgent: string | null;
   createdAt: string;
@@ -134,6 +136,16 @@ export interface SsoProvider {
   linkedAccounts: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A provider account that a user can sign in with. */
+export interface SsoIdentity {
+  id: string;
+  provider: Pick<SsoProvider, "id" | "displayName" | "preset">;
+  /** The email at the provider, which can differ from the account's. */
+  email: string;
+  linkedAt: string;
+  lastSignInAt: string | null;
 }
 
 export interface SsoProviderList {

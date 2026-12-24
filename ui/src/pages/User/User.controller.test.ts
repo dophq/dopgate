@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as adminApi from "~/services/admin.api";
-import type { AdminUser } from "~/services/types";
+import type { AdminUser, SsoIdentity } from "~/services/types";
 import { mountController, settle } from "~/tests/mount-controller";
 import {
   admin,
@@ -23,6 +23,19 @@ vi.mock("vue-router", () => ({
 }));
 vi.mock("~/services/admin.api");
 
+const google: SsoIdentity = {
+  id: "idn_google",
+  provider: { id: "sso_google", displayName: "Google", preset: "google" },
+  email: "maya@gmail.com",
+  linkedAt: "2026-11-02T10:00:00Z",
+  lastSignInAt: null,
+};
+const github: SsoIdentity = {
+  ...google,
+  id: "idn_github",
+  provider: { id: "sso_github", displayName: "GitHub", preset: "github" },
+};
+
 let shown: AdminUser;
 
 beforeEach(() => {
@@ -31,6 +44,7 @@ beforeEach(() => {
   route.params = { id: maya.id };
   vi.mocked(adminApi.fetchUser).mockImplementation(async () => shown);
   vi.mocked(adminApi.fetchUserSessions).mockResolvedValue([sessionFixture()]);
+  vi.mocked(adminApi.fetchUserIdentities).mockResolvedValue([google, github]);
   vi.mocked(adminApi.listAuditEvents).mockResolvedValue({
     items: [],
     nextCursor: null,
@@ -77,7 +91,7 @@ describe("useUserController", () => {
       copy: true,
     });
     expect(c.facts.value[2]?.value).toBe("Never");
-    expect(c.facts.value[3]?.value).toBe("Email code");
+    expect(c.facts.value[3]?.value).toBe("Email code, Google, or GitHub");
   });
 
   it("lets every admin manage every user", async () => {
@@ -281,5 +295,26 @@ describe("useUserController", () => {
     await c.confirm();
     expect(c.confirming.value).toBe("delete");
     expect(c.confirmError.value).toBe("Root can't be deleted.");
+  });
+
+  it("disconnects one provider and keeps the other", async () => {
+    const c = await mountAs();
+    vi.mocked(adminApi.fetchUserIdentities).mockResolvedValue([github]);
+    await c.disconnect(google);
+    expect(adminApi.deleteUserIdentity).toHaveBeenCalledWith(
+      maya.id,
+      "idn_google",
+    );
+    expect(c.identities.value).toEqual([github]);
+  });
+
+  it("names the provider that couldn't be disconnected", async () => {
+    vi.mocked(adminApi.deleteUserIdentity).mockRejectedValue(
+      new TypeError("Failed to fetch"),
+    );
+    const c = await mountAs();
+    await c.disconnect(google);
+    expect(c.disconnectError.value).toBe("Couldn't disconnect Google.");
+    expect(c.disconnecting.value).toBeNull();
   });
 });

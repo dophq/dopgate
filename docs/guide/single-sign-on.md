@@ -251,7 +251,7 @@ The browser comes back to `redirectUrl` with `?linked=<provider id>` or `?error=
 
 `DELETE /api/v1/auth/sso/identities/{id}` disconnects a provider. It always works, even for the last link of an account without a password: the user can still sign in with an emailed code.
 
-Admins see a user's links with `GET /api/v1/admin/users/{id}/identities` and remove one with `DELETE /api/v1/admin/users/{id}/identities/{identity_id}`.
+Admins see a user's links on the user's page in the console, under **Connected providers**, and can disconnect them there. The API has the same: `GET /api/v1/admin/users/{id}/identities` lists them and `DELETE /api/v1/admin/users/{id}/identities/{identity_id}` removes one.
 
 ## Turning a provider off or removing it
 

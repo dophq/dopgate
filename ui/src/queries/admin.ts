@@ -8,6 +8,7 @@ import {
   fetchTemplates,
   fetchUser,
   fetchAgent,
+  fetchUserIdentities,
   fetchUserSessions,
   listAdmins,
   listAgents,
@@ -48,6 +49,12 @@ export const userQuery = defineQueryOptions((id: string) => ({
 export const userSessionsQuery = defineQueryOptions((id: string) => ({
   key: keys.users.sessions(id),
   query: ({ signal }) => fetchUserSessions(id, signal),
+}));
+
+/** The provider accounts a user can sign in with. */
+export const userIdentitiesQuery = defineQueryOptions((id: string) => ({
+  key: keys.users.identities(id),
+  query: ({ signal }) => fetchUserIdentities(id, signal),
 }));
 
 /** A user's personal tokens. */

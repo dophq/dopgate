@@ -4,6 +4,7 @@ import { useQuery } from "@pinia/colada";
 import { errorMessage } from "~/services/api";
 import {
   deleteUser,
+  deleteUserIdentity,
   disableUser,
   enableUser,
   revokeUserSession,
@@ -12,9 +13,10 @@ import {
   sendPasswordReset,
   updateUser,
 } from "~/services/admin.api";
-import type { AdminUser, PersonalToken } from "~/services/types";
+import type { AdminUser, PersonalToken, SsoIdentity } from "~/services/types";
 import {
   userAgentsQuery,
+  userIdentitiesQuery,
   userQuery,
   userSessionsQuery,
   userTokensQuery,
@@ -52,6 +54,7 @@ export function useUserController() {
   const id = computed(() => String(route.params.id ?? ""));
   const userRead = useQuery(() => userQuery(id.value));
   const sessionsRead = useQuery(() => userSessionsQuery(id.value));
+  const identitiesRead = useQuery(() => userIdentitiesQuery(id.value));
   const tokensRead = useQuery(() => userTokensQuery(id.value));
   const agentsRead = useQuery(() => userAgentsQuery(id.value));
 
@@ -89,16 +92,51 @@ export function useUserController() {
     }
   }
 
+  const identities = computed(() => identitiesRead.data.value ?? null);
+  const identitiesError = computed(() =>
+    identitiesRead.error.value
+      ? errorMessage(
+          identitiesRead.error.value,
+          "Couldn't load connected providers.",
+        )
+      : null,
+  );
+
+  // Disconnecting doesn't ask: signing in there again links it back.
+  const disconnecting = ref<string | null>(null);
+  const disconnectError = ref<string | null>(null);
+
+  async function disconnect(identity: SsoIdentity): Promise<void> {
+    if (disconnecting.value) return;
+    disconnecting.value = identity.id;
+    disconnectError.value = null;
+    try {
+      await deleteUserIdentity(id.value, identity.id);
+      await invalidate.userIdentitiesChanged(id.value);
+    } catch (cause) {
+      disconnectError.value = errorMessage(
+        cause,
+        `Couldn't disconnect ${identity.provider.displayName}.`,
+      );
+    } finally {
+      disconnecting.value = null;
+    }
+  }
+
   const facts = computed<UserFact[]>(() => {
     const shown = user.value;
     if (!shown) return [];
+    const ways = [
+      ...(shown.hasPassword ? ["Password", "email code"] : ["Email code"]),
+      ...(identities.value ?? []).map((item) => item.provider.displayName),
+    ];
     return [
       { label: "User ID", value: shown.id, mono: true, copy: true },
       { label: "Created", value: formatDateTime(shown.createdAt) },
       { label: "Last sign-in", value: formatDateTime(shown.lastSignInAt) },
       {
         label: "Signs in with",
-        value: shown.hasPassword ? "Password or email code" : "Email code",
+        value: new Intl.ListFormat("en", { type: "disjunction" }).format(ways),
       },
     ];
   });
@@ -366,6 +404,7 @@ export function useUserController() {
     await Promise.all([
       userRead.refetch(),
       sessionsRead.refetch(),
+      identitiesRead.refetch(),
       tokensRead.refetch(),
       agentsRead.refetch(),
     ]);
@@ -380,6 +419,11 @@ export function useUserController() {
     endingSession,
     sessionError,
     signOutSession,
+    identities,
+    identitiesError,
+    disconnecting,
+    disconnectError,
+    disconnect,
     facts,
     tokens,
     tokensError,
