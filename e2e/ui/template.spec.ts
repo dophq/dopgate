@@ -154,9 +154,10 @@ test(
       const signup = await app.api.post("/auth/signup", { email, password: PASSWORD }, { record: false });
       expect(signup.status, JSON.stringify(signup.body)).toBe(201);
       const mail = await app.mail.last(email);
-      expect(mail.subject).toBe(`${label}: ${await app.mail.code(email)} confirms ${email}`);
-      expect(mail.text).toContain(`${label} code `);
-      expect(mail.text).toMatch(/lasts \d+ minutes/);
+      // The label can end in six digits, so the code is read from its place in the text.
+      const code = mail.text.match(/ code (\d{6}) lasts \d+ minutes/)?.[1];
+      expect(mail.text).toContain(`${label} code ${code} lasts `);
+      expect(mail.subject).toBe(`${label}: ${code} confirms ${email}`);
     });
     await step("The audit log has email_template.updated", async () => {
       const events = await root.api.get("/admin/audit-events?action=email_template.updated", {

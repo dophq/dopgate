@@ -288,7 +288,7 @@ Public. Confirms a code.
 | `purpose` | yes | `email_verify`, `login`, or `email_change` |
 | `code` | yes | Spaces and dashes are ignored |
 
-For `email_verify` and `login`: marks the email verified, starts a session, and answers `200 SIGNED_IN` with tokens. Takes `X-Dopgate-Session: cookie` like sign-in.
+For `email_verify` and `login`: marks the email verified, starts a session, and answers `200 SIGNED_IN` with tokens. Takes `X-Dopgate-Session: cookie` like sign-in. A `login` code on an account that was never verified also [removes its password, sessions, personal tokens, and agents](/guide/sign-in#the-first-code-on-an-unverified-account).
 
 For `email_change`: moves the account to the new email, emails `email_changed` to the old address, and answers `200 EMAIL_CHANGED` with the user.
 

@@ -94,6 +94,41 @@ pub async fn find_by_email(
   .await
 }
 
+/// Lock the account that has this email for the rest of the transaction.
+/// `email` must already be normalized.
+pub async fn find_by_email_for_update(
+  connection: &mut PgConnection,
+  realm: Realm,
+  email: &str,
+) -> Result<Option<AccountRow>, sqlx::Error> {
+  sqlx::query_as(&format!(
+    "SELECT {COLUMNS} FROM {} WHERE email = $1 FOR UPDATE",
+    realm.accounts()
+  ))
+  .bind(email)
+  .fetch_optional(connection)
+  .await
+}
+
+/// Lock the account, if its password is still the one in `checked`. A reset
+/// or a first sign-in by code can take that password away between the check
+/// and what the check was for. Returns whether it is locked.
+pub async fn lock_if_same_password(
+  connection: &mut PgConnection,
+  realm: Realm,
+  checked: &AccountRow,
+) -> Result<bool, sqlx::Error> {
+  sqlx::query(&format!(
+    "SELECT 1 FROM {} WHERE id = $1 AND password_hash IS NOT DISTINCT FROM $2 FOR UPDATE",
+    realm.accounts()
+  ))
+  .bind(&checked.id)
+  .bind(&checked.password_hash)
+  .fetch_optional(connection)
+  .await
+  .map(|row| row.is_some())
+}
+
 pub async fn mark_verified(
   executor: impl PgExecutor<'_>,
   realm: Realm,
@@ -164,6 +199,22 @@ pub async fn set_password(
   .execute(executor)
   .await
   .map(|_| ())
+}
+
+/// Leave the account without a password. Returns whether it had one.
+pub async fn remove_password(
+  executor: impl PgExecutor<'_>,
+  realm: Realm,
+  id: &str,
+) -> Result<bool, sqlx::Error> {
+  sqlx::query(&format!(
+    "UPDATE {} SET password_hash = NULL, updated_at = now() WHERE id = $1 AND password_hash IS NOT NULL",
+    realm.accounts()
+  ))
+  .bind(id)
+  .execute(executor)
+  .await
+  .map(|result| result.rows_affected() > 0)
 }
 
 /// Move the account to a new, now verified, email.

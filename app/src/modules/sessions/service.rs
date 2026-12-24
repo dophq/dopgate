@@ -20,7 +20,7 @@ use crate::{
       SESSION_ID_PREFIX,
     },
   },
-  extractors::{RequestContext, SessionMode},
+  extractors::{RequestContext, SessionMode, UserIdentity},
   http::{HttpError, HttpResponse},
   models::Realm,
   modules::{
@@ -31,7 +31,7 @@ use crate::{
   state::AppState,
 };
 
-fn invalid_refresh() -> HttpError {
+fn session_ended() -> HttpError {
   HttpError::unauthorized(TOKEN_INVALID, "Your session has ended. Sign in again.")
 }
 
@@ -136,7 +136,7 @@ pub async fn refresh(
   let Some(mut found) =
     repository::find_refresh_token(&mut tx, realm, &token::hash(refresh_token)).await?
   else {
-    return Err(invalid_refresh());
+    return Err(session_ended());
   };
   let now = Utc::now();
   let mut presented = refresh_token.to_owned();
@@ -152,7 +152,7 @@ pub async fn refresh(
     if let Some(next) = next {
       found = repository::find_refresh_token(&mut tx, realm, &token::hash(&next))
         .await?
-        .ok_or_else(invalid_refresh)?;
+        .ok_or_else(session_ended)?;
       presented = next;
       repeated = true;
       continue;
@@ -175,14 +175,14 @@ pub async fn refresh(
       .await?;
       tx.commit().await?;
     }
-    return Err(invalid_refresh());
+    return Err(session_ended());
   }
   if found.revoked_at.is_some() || found.expires_at <= now || found.absolute_expires_at <= now {
-    return Err(invalid_refresh());
+    return Err(session_ended());
   }
   let account = accounts::find_by_id(&mut *tx, realm, &found.account_id)
     .await?
-    .ok_or_else(invalid_refresh)?;
+    .ok_or_else(session_ended)?;
   if !account.is_active() {
     return Err(disabled());
   }
@@ -308,6 +308,20 @@ pub async fn revoke_own(
   .await?;
   tx.commit().await?;
   Ok(())
+}
+
+/// Lock a signed-in user for the rest of the transaction, and refuse when
+/// their session ended after the request was let in. What they make next
+/// would outlive whatever ended it.
+pub async fn lock_signed_in(
+  tx: &mut PgConnection,
+  user: &UserIdentity,
+) -> Result<(), HttpError> {
+  accounts::find_by_id_for_update(&mut *tx, Realm::App, &user.user_id).await?;
+  repository::live_account(tx, Realm::App, &user.session_id, &user.user_id)
+    .await?
+    .map(|_| ())
+    .ok_or_else(session_ended)
 }
 
 /// End every session of an account, optionally keeping one.

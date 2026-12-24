@@ -31,6 +31,16 @@ All notable changes to Dopgate are documented in this file. The format follows
   Hub, and their `docker run` and Compose examples use that image, so they
   work without a build.
 
+### Security
+
+- The first sign-in with an emailed code on an unverified account removes
+  what was there before it: the password, sessions, personal tokens, agents
+  and unused codes. Someone who signed up with an email that isn't theirs is
+  shut out once its owner signs in, even with a request already on its way. A
+  person who set that password themselves sets a new one with a password reset.
+- The first password reset of an unverified account also deletes its personal
+  tokens and agents and voids its other codes.
+
 ## 0.1.0 - 2026-11-20
 
 The first release: an auth server for one app that signs in people and AI

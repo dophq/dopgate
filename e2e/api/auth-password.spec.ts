@@ -14,6 +14,7 @@ import {
   withSettings,
   wrongCode,
 } from "./auth.support.ts";
+import { turnOff, turnOn } from "./tokens.support.ts";
 
 const app = useServer();
 
@@ -182,6 +183,56 @@ test(
         expect(login.status).toBe(200);
       });
     });
+  },
+);
+
+test(
+  "the first reset of an unverified account deletes tokens made before it, later resets keep them",
+  {
+    tag: ["@auth", "@security", "@tokens"],
+    annotation: about(
+      "Whoever signed up may not own the email. The first reset proves who does, so personal tokens and agents made before it are deleted. After that the tokens are the user's own and a reset leaves them alone.",
+    ),
+  },
+  async () => {
+    const email = app.email("claimed");
+    await turnOn(app);
+    try {
+      await withSettings(app, "signup", { requireEmailVerification: false }, async () => {
+        const api = await app.newApi("claimed");
+        const makeTokens = async () => {
+          const pat = await api.post("/auth/personal-tokens", { name: "script" });
+          const agent = await api.post("/auth/agents", { name: "bot" });
+          expect([pat.status, agent.status]).toEqual([201, 201]);
+          return [app.secret(pat.data.token), app.secret(agent.data.token)];
+        };
+        const trades = async (tokens: string[]) => {
+          const statuses: number[] = [];
+          for (const token of tokens) {
+            statuses.push((await app.api.post("/auth/token", { token })).status);
+          }
+          return statuses;
+        };
+        const before = await step("Sign up without verifying, and make a personal token and an agent", async () => {
+          const signedUp = await api.post("/auth/signup", { email, password: PASSWORD });
+          api.token = signedUp.data.tokens.accessToken;
+          return makeTokens();
+        });
+        await step("The first reset deletes both", async () => {
+          expect((await reset(email, await resetCode(email))).status).toBe(200);
+          expect(await trades(before)).toEqual([401, 401]);
+        });
+        await step("Tokens made after it survive the next reset", async () => {
+          const login = await app.api.post("/auth/login", { email, password: NEW_PASSWORD });
+          api.token = login.data.accessToken;
+          const after = await makeTokens();
+          expect((await reset(email, await resetCode(email))).status).toBe(200);
+          expect(await trades(after)).toEqual([200, 200]);
+        });
+      });
+    } finally {
+      await turnOff(app);
+    }
   },
 );
 

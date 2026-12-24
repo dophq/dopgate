@@ -47,10 +47,10 @@ Dopgate records sign-ins, account changes, and admin actions in the `audit_event
 | `user.sign_in_failed` | The user whose email was given | `reason`: `password` or `locked`; `locked`: whether this attempt locked the account |
 | `user.password_check_failed` | The signed-in user | A wrong current password on a password or email change. `reason`: `password` or `locked`; `locked`: whether this attempt locked the account |
 | `user.signed_out` | The user | `allSessions`, `sessionId` |
-| `user.email_verified` | The user | none |
+| `user.email_verified` | The user | none after a sign-up code. After a first sign-in by code: `passwordRemoved`, `sessionsEnded`, `personalTokensDeleted`, `agentsDeleted` |
 | `user.profile_updated` | The user | none |
 | `user.password_changed` | The user | `otherSessionsEnded` |
-| `user.password_reset` | The user | `sessionsEnded` |
+| `user.password_reset` | The user | `sessionsEnded`. When the email was unverified until then, also `personalTokensDeleted` and `agentsDeleted` |
 | `user.email_changed` | The user | `from`, `to` |
 
 Admins signing in to the console leave the same events with an `admin.` prefix, such as `admin.signed_in`, `admin.sign_in_failed`, `admin.password_check_failed`, `admin.signed_out`, `admin.password_changed`, `admin.password_reset`, `admin.email_changed`, and `admin.profile_updated`. The actor type is the admin's role.
