@@ -6,59 +6,41 @@ All notable changes to Dopgate are documented in this file. The format follows
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-24
+
+Your app's users can sign in through Google, GitHub, Keycloak or any OpenID
+Connect provider. Providers are managed through the API in this release; the
+console has no page for them yet. Before upgrading, back up the database and
+read the three breaking changes below.
+
 ### Added
 
-- Single sign-on for your app's users with several providers at once:
-  Google, GitHub, Keycloak, Microsoft, Okta and any OpenID Connect provider.
-  Admins manage them under `/api/v1/admin/sso/providers`, and each must pass
-  a test sign-in before it turns on. See
+- Single sign-on with several providers at once: Google, GitHub, Keycloak,
+  Microsoft, Okta and any OpenID Connect provider. See
   [Single sign-on](docs/guide/single-sign-on.md).
-- A provider sign-in starts at `/api/v1/auth/sso/{provider_id}/start` and
-  ends at `POST /api/v1/auth/sso/exchange`, whose `sso.result` says
-  `signed_in`, `linked` or `signed_up`. `GET /api/v1/auth/methods` lists the
-  providers as `sso`.
-- A provider links to the account with the same confirmed email. Users list,
-  connect and disconnect providers under `/api/v1/auth/sso/identities`, and
-  admins under `/api/v1/admin/users/{id}/identities`.
+- Users list, connect and disconnect their providers under
+  `/api/v1/auth/sso/identities`, and admins under
+  `/api/v1/admin/users/{id}/identities`.
+- `GET /api/v1/auth/methods` lists the providers as `sso`, and sessions show
+  `method: "sso"` with the provider's name as `provider`.
 - `dopgate admin reset-password EMAIL` sets a new password for root or an
-  admin who lost theirs, the same command Dopbase has. It prints a generated
-  password once, or reads one with `--password-stdin`. It clears the
-  lockout, ends the account's console sessions, and voids codes already
-  emailed to it. It sends no email, so it works without SMTP.
-- An overview for the `dopbase/dopgate` page on Docker Hub, kept in
-  `scripts/release/docker-hub-overview.md`. The `Docker Hub page` workflow
-  sends it and the short description to Docker Hub when it changes on main.
-  It needs a `DOCKERHUB_PAGE_TOKEN` secret with read, write and delete
-  access.
+  admin who lost theirs. It works without SMTP.
 
 ### Changed
 
 - **Breaking:** Startup applies two migrations for single sign-on, and 0.1.0
-  can't start on the database afterwards. Back up before upgrading if you
-  may need to go back.
-- **Breaking:** The Swagger UI at `/api/docs` and `/api/v1/openapi.json` are
-  off by default. Set `DOPGATE_DOCS=true` or `--docs true` to serve them.
-- **Breaking:** `DOPGATE_SMTP_URL`, such as
-  `smtp://user:password@smtp.example.com:587`, replaces `DOPGATE_SMTP_HOST`,
-  `PORT`, `SECURITY`, `USERNAME` and `PASSWORD`. `[smtp]` in the config file
-  takes `url` the same way. The old variables are ignored.
-- The README and the docs show how to pull `dopbase/dopgate` from Docker
-  Hub, and their `docker run` and Compose examples use that image, so they
-  work without a build.
-- Sessions show `method: "sso"` and the provider's name as `provider`.
-- The single sign-on routes are in the API description at `/api/docs`.
-  They answered `501` before.
+  can't start on the database afterwards. Back up before upgrading.
+- **Breaking:** `/api/docs` and `/api/v1/openapi.json` are off by default. Set
+  `DOPGATE_DOCS=true` or `--docs true` to serve them.
+- **Breaking:** `DOPGATE_SMTP_URL` replaces `DOPGATE_SMTP_HOST`, `PORT`,
+  `SECURITY`, `USERNAME` and `PASSWORD`, which are ignored. See
+  [Coming from 0.1.0](docs/self-hosting/smtp.md#coming-from-010).
 
 ### Security
 
-- The first sign-in with an emailed code on an unverified account removes
-  what was there before it: the password, sessions, personal tokens, agents,
-  linked providers and unused codes. Someone who signed up with an email that
-  isn't theirs is shut out once its owner signs in, even with a request
-  already on its way. A person who set that password themselves sets a new one
-  with a password reset.
-- The first password reset of an unverified account also deletes its personal
-  tokens, agents and linked providers and voids its other codes.
+- The first sign-in by emailed code or password reset on an unverified account
+  [removes everything made before it](docs/guide/sign-in.md#the-first-code-on-an-unverified-account),
+  so whoever signed up with someone else's email is shut out.
 - Request logs name the path only, so one-time codes and tickets in query
   strings stay out of them at the `debug` level.
 

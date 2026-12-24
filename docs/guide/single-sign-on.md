@@ -23,7 +23,7 @@ Every provider is registered with the same callback URL:
 https://auth.example.com/api/v1/auth/sso/callback
 ```
 
-Create an OAuth client at the provider with that URL, then add it to Dopgate. Root and admins can do this from the console or the API; your backend can do it with the service key.
+Create an OAuth client at the provider with that URL, then add it to Dopgate. Root and admins can do this through the API with their console token, and your backend can do it with the service key. The console has no page for providers yet.
 
 ```bash
 curl -X POST https://auth.example.com/api/v1/admin/sso/providers \
@@ -49,7 +49,14 @@ curl -X POST https://auth.example.com/api/v1/admin/sso/providers \
 | `allowSignup` | Create an account for someone who has none yet. On by default, and independent of `signup.enabled`. |
 | `allowedDomains` | Only let in emails on these domains, checked on every sign-in. Empty allows any. Domains match exactly, so `dopgate.com` doesn't let in `eu.dopgate.com`. |
 
-A new provider starts off. To turn it on, an admin runs a test sign-in from the console's **Single sign-on** page: the browser goes to the provider and comes back to the console, which shows the email the provider returned. The test makes no account and no link. Then turn it on:
+A new provider starts off, and turns on only after a test sign-in passes. The service key can't run the test, so start it with the access token of root or an admin:
+
+```bash
+curl -X POST https://auth.example.com/api/v1/admin/sso/providers/sso_01JD…/test \
+  -H "authorization: Bearer $ADMIN_TOKEN"
+```
+
+Open the `url` it answers in a browser and sign in at the provider. The browser comes back to the console at `/sso/{id}`, with `?tested=1` when the test passed or `?error=` when it didn't. There is no page at that address yet, so the console says it can't find it. `testedAt` and `testedEmail` on `GET /api/v1/admin/sso/providers/{id}` show the result too. The test makes no account and no link. Then turn the provider on:
 
 ```bash
 curl -X PATCH https://auth.example.com/api/v1/admin/sso/providers/sso_01JD… \
