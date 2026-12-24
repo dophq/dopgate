@@ -49,8 +49,13 @@ const {
   signOutSession,
   identities,
   identitiesError,
+  isOff,
+  toDisconnect,
   disconnecting,
   disconnectError,
+  disconnectWarning,
+  askDisconnect,
+  cancelDisconnect,
   disconnect,
   facts,
   tokens,
@@ -262,7 +267,7 @@ const active = computed(() => user.value?.status === "active");
 
             <SectionCard
               title="Connected providers"
-              description="Accounts this user can sign in with.">
+              description="Accounts at sign-in providers linked to this user.">
               <div class="border-t border-line-soft">
                 <DgAlert v-if="identitiesError" class="mt-3">{{
                   identitiesError
@@ -281,13 +286,14 @@ const active = computed(() => user.value?.status === "active");
                     data-testid="user-identity">
                     <SsoProviderLogo :preset="identity.provider.preset" />
                     <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span class="flex flex-wrap gap-x-2">
+                      <span class="flex flex-wrap items-center gap-x-2">
                         <span class="font-medium text-ink-strong">
                           {{ identity.provider.displayName }}
                         </span>
                         <span class="text-ink-muted [overflow-wrap:anywhere]">
                           {{ identity.email }}
                         </span>
+                        <DgBadge v-if="isOff(identity)">Off</DgBadge>
                       </span>
                       <span class="text-ink-muted">
                         Linked {{ formatDate(identity.linkedAt) }}
@@ -301,16 +307,11 @@ const active = computed(() => user.value?.status === "active");
                       size="sm"
                       variant="ghost"
                       :aria-label="`Disconnect ${identity.provider.displayName}`"
-                      :loading="disconnecting === identity.id"
-                      :disabled="disconnecting !== null"
-                      @click="disconnect(identity)">
+                      @click="askDisconnect(identity)">
                       Disconnect
                     </DgButton>
                   </li>
                 </ul>
-                <DgAlert v-if="disconnectError" class="mt-3">{{
-                  disconnectError
-                }}</DgAlert>
               </div>
             </SectionCard>
 
@@ -512,6 +513,16 @@ const active = computed(() => user.value?.status === "active");
         </div>
       </template>
     </div>
+
+    <DgConfirmDialog
+      :open="toDisconnect !== null"
+      :title="`Disconnect ${toDisconnect?.provider.displayName ?? ''}?`"
+      :description="disconnectWarning"
+      confirm-label="Disconnect"
+      :loading="disconnecting"
+      :error="disconnectError"
+      @confirm="disconnect"
+      @close="cancelDisconnect" />
 
     <DgConfirmDialog
       :open="tokenToRevoke !== null"
