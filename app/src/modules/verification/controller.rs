@@ -40,8 +40,10 @@ pub async fn send(
 /// Confirm a code
 ///
 /// For `email_verify` and `login`, marks the email verified and signs the
-/// user in. For `email_change`, moves the account to the new address (pass
-/// the new address as `email`) and returns the account.
+/// user in. A `login` code on an account that was never verified also
+/// removes its password, sessions, personal tokens and agents. For
+/// `email_change`, moves the account to the new address (pass the new
+/// address as `email`) and returns the account.
 #[utoipa::path(
   post,
   path = crate::constants::api::verification::CONFIRM,

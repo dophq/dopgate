@@ -47,6 +47,10 @@ fn wrong_credentials() -> HttpError {
   HttpError::unauthorized(AUTHENTICATION_INVALID, "The email or password is wrong.")
 }
 
+pub fn wrong_current_password() -> HttpError {
+  HttpError::unauthorized(AUTHENTICATION_INVALID, "The current password is wrong.")
+}
+
 fn disabled() -> HttpError {
   HttpError::forbidden(
     ACCOUNT_DISABLED,
@@ -169,7 +173,7 @@ fn code_target(user: &UserRow) -> CodeTarget<'_> {
     email: &user.email,
     account_id: Some(&user.id),
     display_name: user.display_name.as_deref(),
-    current_email: None,
+    moving: None,
   }
 }
 
@@ -295,6 +299,9 @@ pub async fn login(
     ));
   }
   let mut tx = pool.begin().await?;
+  if !accounts::lock_if_same_password(&mut tx, Realm::App, &user).await? {
+    return Err(wrong_credentials());
+  }
   let grant = sessions::service::start(
     &mut tx,
     Realm::App,
@@ -419,7 +426,6 @@ async fn confirm_password(
     return Ok(());
   };
   limits::per_address(state).await?;
-  let wrong = || HttpError::unauthorized(AUTHENTICATION_INVALID, "The current password is wrong.");
   let pool = state.db.pool();
   let actor_type = verification::actor_type_of(pool, realm, &account.id).await?;
   let failed = format!("{}.password_check_failed", realm.resource());
@@ -430,7 +436,7 @@ async fn confirm_password(
         .metadata(serde_json::json!({ "reason": "locked" })),
     )
     .await;
-    return Err(wrong());
+    return Err(wrong_current_password());
   }
   if password::verify_async(given.unwrap_or_default(), stored).await {
     return Ok(());
@@ -450,7 +456,7 @@ async fn confirm_password(
       .metadata(serde_json::json!({ "reason": "password", "locked": locked })),
   )
   .await;
-  Err(wrong())
+  Err(wrong_current_password())
 }
 
 /// Set a new password. Other sessions end; the current one stays signed in.
@@ -506,6 +512,9 @@ pub async fn change_password(
     }
     None => state.db.pool().begin().await?,
   };
+  if !accounts::lock_if_same_password(&mut tx, realm, &account).await? {
+    return Err(wrong_current_password());
+  }
   accounts::set_password(&mut *tx, realm, &account.id, &hash).await?;
   let ended = sessions::service::revoke_all(
     &mut tx,
@@ -572,7 +581,7 @@ pub async fn change_email(
       email: &new_email,
       account_id: Some(&account.id),
       display_name: account.display_name.as_deref(),
-      current_email: Some(&account.email),
+      moving: Some(&account),
     },
   )
   .await

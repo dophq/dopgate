@@ -19,7 +19,7 @@ use crate::{
   extractors::UserIdentity,
   http::HttpError,
   models::AuthIdentity,
-  modules::{audit, settings, users},
+  modules::{audit, sessions, settings, users},
   services::token,
   state::AppState,
 };
@@ -94,11 +94,8 @@ pub async fn create(
     .rev()
     .collect();
   let mut tx = pool.begin().await?;
-  // Lock the user so two requests can't both slip under the limit.
-  sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE")
-    .bind(&user.user_id)
-    .execute(&mut *tx)
-    .await?;
+  // The lock also keeps two requests from both slipping under the limit.
+  sessions::service::lock_signed_in(&mut tx, user).await?;
   let existing = repository::count(&mut *tx, &user.user_id).await?;
   if existing >= i64::from(rules.max_personal_tokens_per_user) {
     return Err(HttpError::conflict(

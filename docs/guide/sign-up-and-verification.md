@@ -66,7 +66,7 @@ By default the same email can get one code per purpose every 60 seconds and 5 co
 
 ## Signing in before verification
 
-With `requireEmailVerification` on, a sign-in with the right password for an unverified account answers `403 EMAIL_NOT_VERIFIED`. Send a new `email_verify` code and confirm it. Users who sign in with an emailed code are verified by that sign-in, because the code proves they read the inbox. A [password reset](/guide/password-reset) also marks the email verified.
+With `requireEmailVerification` on, a sign-in with the right password for an unverified account answers `403 EMAIL_NOT_VERIFIED`. Send a new `email_verify` code and confirm it. Users who sign in with an emailed code are verified by that sign-in, because the code proves they read the inbox. It also [removes the password](/guide/sign-in#the-first-code-on-an-unverified-account) the account had until then. A [password reset](/guide/password-reset) marks the email verified too.
 
 ## Verifying accounts as an admin
 

@@ -3,7 +3,7 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 
-use crate::support::{TestApp, smtp::FakeSmtp, use_smtp};
+use crate::support::{PASSWORD, TestApp, smtp::FakeSmtp, use_smtp};
 
 async fn app_with_mail() -> (TestApp, FakeSmtp, String) {
   let smtp = FakeSmtp::start().await;
@@ -193,4 +193,210 @@ async fn the_send_endpoint_only_handles_its_own_purposes() {
   let (app, _smtp, _) = app_with_mail().await;
   let (status, _) = send(&app, "ada@example.com", "password_reset").await;
   assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+/// Anyone can sign up with someone else's email and pick a password. The
+/// owner's first sign-in by code has to shut that password out.
+#[tokio::test]
+async fn a_first_sign_in_by_code_removes_a_password_set_before() {
+  let (app, smtp, root) = app_with_mail().await;
+  sign_up(&app, "ada@example.com").await;
+  send(&app, "ada@example.com", "login").await;
+  smtp.wait_for("ada@example.com", 2).await;
+  let code = smtp.code_for("ada@example.com").await;
+  let (status, body) = confirm(&app, "ada@example.com", &code).await;
+  assert_eq!(status, StatusCode::OK, "{body}");
+  assert_eq!(body["data"]["user"]["emailVerified"], true);
+  assert_eq!(body["data"]["user"]["hasPassword"], false);
+
+  let (status, _) = app
+    .request(
+      Method::POST,
+      "/api/v1/auth/login",
+      Some(json!({ "email": "ada@example.com", "password": PASSWORD })),
+    )
+    .await;
+  assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+  let (_, body) = app
+    .request_with(
+      Method::GET,
+      "/api/v1/admin/audit-events?action=user.email_verified",
+      None,
+      Some(&root),
+    )
+    .await;
+  assert_eq!(
+    body["data"]["items"][0]["metadata"],
+    json!({ "passwordRemoved": true, "sessionsEnded": 0, "personalTokensDeleted": 0, "agentsDeleted": 0 }),
+    "{body}"
+  );
+}
+
+/// Without the verification rule a stranger is signed in from the start, so
+/// they can hold more than the password.
+#[tokio::test]
+async fn a_first_sign_in_by_code_shuts_out_whoever_signed_up() {
+  let (app, smtp, root) = app_with_mail().await;
+  allow_unverified(&app, &root).await;
+  let stranger = sign_up(&app, "ada@example.com").await["tokens"]["accessToken"]
+    .as_str()
+    .unwrap()
+    .to_owned();
+  let tokens = app.make_tokens(&stranger).await;
+  let (status, body) = app
+    .request_with(
+      Method::POST,
+      "/api/v1/auth/email/change",
+      Some(json!({ "newEmail": "stranger@example.com", "password": PASSWORD })),
+      Some(&stranger),
+    )
+    .await;
+  assert_eq!(status, StatusCode::OK, "{body}");
+  let move_code = smtp.code_for("stranger@example.com").await;
+  assert!(app.opens(&stranger).await);
+
+  send(&app, "ada@example.com", "login").await;
+  smtp.wait_for("ada@example.com", 2).await;
+  let code = smtp.code_for("ada@example.com").await;
+  let (status, body) = confirm(&app, "ada@example.com", &code).await;
+  assert_eq!(status, StatusCode::OK, "{body}");
+  let owner = body["data"]["accessToken"].as_str().unwrap().to_owned();
+
+  assert!(!app.opens(&stranger).await, "the stranger's session");
+  for token in &tokens {
+    assert_eq!(app.trade(token).await, StatusCode::UNAUTHORIZED, "{token}");
+  }
+  let (status, body) = app
+    .request(
+      Method::POST,
+      "/api/v1/auth/verification/confirm",
+      Some(
+        json!({ "email": "stranger@example.com", "purpose": "email_change", "code": move_code }),
+      ),
+    )
+    .await;
+  assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+  assert!(app.opens(&owner).await, "the owner's new session");
+}
+
+/// Only the first proof of the inbox clears anything. After it, a code is
+/// just another way to sign in.
+#[tokio::test]
+async fn a_later_sign_in_by_code_keeps_the_password_and_tokens() {
+  let (app, smtp, root) = app_with_mail().await;
+  allow_unverified(&app, &root).await;
+  app.create_user(&root, "ada@example.com").await;
+  let session = app.login("ada@example.com", PASSWORD).await;
+  let tokens = app.make_tokens(&session).await;
+  send(&app, "ada@example.com", "login").await;
+  let code = smtp.code_for("ada@example.com").await;
+  let (status, body) = confirm(&app, "ada@example.com", &code).await;
+  assert_eq!(status, StatusCode::OK, "{body}");
+
+  app.login("ada@example.com", PASSWORD).await;
+  assert!(app.opens(&session).await);
+  for token in &tokens {
+    assert_eq!(app.trade(token).await, StatusCode::OK, "{token}");
+  }
+}
+
+/// The stranger's request can be past its password or session check when the
+/// owner takes the account back. It must not go through after that.
+#[tokio::test]
+async fn a_request_let_in_before_the_account_was_taken_back_is_refused() {
+  let (app, smtp, root) = app_with_mail().await;
+  allow_unverified(&app, &root).await;
+  let pool = app.state.db.pool();
+  for (path, body) in [
+    (
+      "/api/v1/auth/login",
+      json!({ "email": "ada@example.com", "password": PASSWORD }),
+    ),
+    (
+      "/api/v1/auth/password/change",
+      json!({ "currentPassword": PASSWORD, "newPassword": "the stranger's next one" }),
+    ),
+    (
+      "/api/v1/auth/email/change",
+      json!({ "newEmail": "stranger@example.com", "password": PASSWORD }),
+    ),
+    ("/api/v1/auth/personal-tokens", json!({ "name": "script" })),
+    ("/api/v1/auth/agents", json!({ "name": "bot" })),
+  ] {
+    sqlx::query("DELETE FROM users")
+      .execute(pool)
+      .await
+      .unwrap();
+    let stranger = sign_up(&app, "ada@example.com").await["tokens"]["accessToken"]
+      .as_str()
+      .unwrap()
+      .to_owned();
+
+    // What the owner's first sign-in by code does, stopped before its commit.
+    let mut owner = pool.begin().await.unwrap();
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+      .fetch_one(&mut *owner)
+      .await
+      .unwrap();
+    for change in [
+      "SELECT 1 FROM users FOR UPDATE",
+      "UPDATE users SET password_hash = NULL",
+      "UPDATE sessions SET revoked_at = now()",
+    ] {
+      sqlx::query(change).execute(&mut *owner).await.unwrap();
+    }
+    let request = app.request_with(Method::POST, path, Some(body), Some(&stranger));
+    let owner_commits = async {
+      // Until the request waits for the owner's lock.
+      for _ in 0..500 {
+        let waiting: bool = sqlx::query_scalar(
+          "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+        )
+        .bind(pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting {
+          break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+      }
+      owner.commit().await.unwrap();
+    };
+    let ((status, reply), ()) = tokio::join!(request, owner_commits);
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}: {reply}");
+  }
+  assert!(smtp.messages_to("stranger@example.com").is_empty());
+}
+
+async fn sign_up(
+  app: &TestApp,
+  email: &str,
+) -> Value {
+  let (status, body) = app
+    .request(
+      Method::POST,
+      "/api/v1/auth/signup",
+      Some(json!({ "email": email, "password": PASSWORD })),
+    )
+    .await;
+  assert_eq!(status, StatusCode::CREATED, "{body}");
+  body["data"].clone()
+}
+
+/// Sign-up signs in at once, and users can make their own tokens.
+async fn allow_unverified(
+  app: &TestApp,
+  root: &str,
+) {
+  app
+    .settings(
+      root,
+      json!({
+        "signup": { "enabled": true, "requireEmailVerification": false, "passwordlessSignup": false },
+        "selfService": { "personalTokens": true, "agents": true }
+      }),
+    )
+    .await;
 }

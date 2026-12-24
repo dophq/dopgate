@@ -321,6 +321,54 @@ impl TestApp {
       .await;
     assert_eq!(status, StatusCode::OK, "{body}");
   }
+
+  /// Whether an access token still opens the account.
+  pub async fn opens(
+    &self,
+    access_token: &str,
+  ) -> bool {
+    let (status, _) = self
+      .request_with(Method::GET, "/api/v1/auth/me", None, Some(access_token))
+      .await;
+    status == StatusCode::OK
+  }
+
+  /// Make a personal token and an agent as the signed-in user. Returns the
+  /// secret of each. The instance needs `selfService` on for both.
+  pub async fn make_tokens(
+    &self,
+    access_token: &str,
+  ) -> [String; 2] {
+    let mut made = Vec::new();
+    for path in ["/api/v1/auth/personal-tokens", "/api/v1/auth/agents"] {
+      let (status, body) = self
+        .request_with(
+          Method::POST,
+          path,
+          Some(json!({ "name": "script" })),
+          Some(access_token),
+        )
+        .await;
+      assert_eq!(status, StatusCode::CREATED, "{path}: {body}");
+      made.push(body["data"]["token"].as_str().unwrap().to_owned());
+    }
+    made.try_into().unwrap()
+  }
+
+  /// The answer to trading a personal token or an agent token.
+  pub async fn trade(
+    &self,
+    token: &str,
+  ) -> StatusCode {
+    self
+      .request(
+        Method::POST,
+        "/api/v1/auth/token",
+        Some(json!({ "token": token })),
+      )
+      .await
+      .0
+  }
 }
 
 pub const ROOT_EMAIL: &str = "root@example.com";

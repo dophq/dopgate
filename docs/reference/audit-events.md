@@ -47,10 +47,10 @@ Dopgate records sign-ins, account changes, and admin actions in the `audit_event
 | `user.sign_in_failed` | The user whose email was given | `reason`: `password` or `locked`; `locked`: whether this attempt locked the account |
 | `user.password_check_failed` | The signed-in user | A wrong current password on a password or email change. `reason`: `password` or `locked`; `locked`: whether this attempt locked the account |
 | `user.signed_out` | The user | `allSessions`, `sessionId` |
-| `user.email_verified` | The user | none |
+| `user.email_verified` | The user | none after a sign-up code. After a first sign-in by code: `passwordRemoved`, `sessionsEnded`, `personalTokensDeleted`, `agentsDeleted` |
 | `user.profile_updated` | The user | none |
 | `user.password_changed` | The user | `otherSessionsEnded` |
-| `user.password_reset` | The user | `sessionsEnded` |
+| `user.password_reset` | The user | `sessionsEnded`. When the email was unverified until then, also `personalTokensDeleted` and `agentsDeleted` |
 | `user.email_changed` | The user | `from`, `to` |
 
 Admins signing in to the console leave the same events with an `admin.` prefix, such as `admin.signed_in`, `admin.sign_in_failed`, `admin.password_check_failed`, `admin.signed_out`, `admin.password_changed`, `admin.password_reset`, `admin.email_changed`, and `admin.profile_updated`. The actor type is the admin's role.
@@ -67,7 +67,7 @@ A failed sign-in for an email with no account isn't recorded, because there is n
 | `sso_provider.test_failed` | `anonymous`, labelled with the email when there is one | `reason`, `adminId` |
 | `sso_provider.enabled`, `sso_provider.disabled` | Admin, root, or service | `reason`: `requested`, or `credentials_changed` when new credentials turned it off |
 | `sso_provider.deleted` | Admin, root, or service | `displayName`, `issuer`, `linksRemoved` |
-| `sso_identity.linked` | The user | `identityId`, `via` (`signup`, `auto`, or `manual`). For `auto`, `unconfirmedAccountReset` lists what was cleared from an account that never confirmed its email: `passwordRemoved`, `sessionsEnded`, `personalTokensDeleted`, `agentsDisabled`, `linksRemoved`. The provider is the resource. |
+| `sso_identity.linked` | The user | `identityId`, `via` (`signup`, `auto`, or `manual`). For `auto`, `unconfirmedAccountReset` lists what was cleared from an account that never confirmed its email: `passwordRemoved`, `sessionsEnded`, `personalTokensDeleted`, `agentsDeleted`, `linksRemoved`. Unused emailed codes are voided too. The provider is the resource. |
 | `sso_identity.unlinked` | The user, or the admin who removed it | `identityId`, `providerId`; the user is the resource |
 | `sso_identity.link_failed` | `anonymous`, labelled with the email when there is one | `reason`, `userId` |
 | `user.sign_in_failed` | `anonymous`, labelled with the email when there is one | `method`: `sso`, `reason`; the provider is the resource |

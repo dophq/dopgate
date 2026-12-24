@@ -264,7 +264,7 @@ async fn linking_an_unconfirmed_account_clears_everything_its_creator_set_up() {
       .unwrap();
   assert!(linked.contains("\"passwordRemoved\":true"), "{linked}");
   assert!(linked.contains("\"personalTokensDeleted\":1"), "{linked}");
-  assert!(linked.contains("\"agentsDisabled\":1"), "{linked}");
+  assert!(linked.contains("\"agentsDeleted\":1"), "{linked}");
   assert!(linked.contains("\"sessionsEnded\":1"), "{linked}");
 }
 

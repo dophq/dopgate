@@ -11,8 +11,9 @@ use crate::{
   models::Realm,
   modules::{
     accounts::repository::{self as accounts, AccountRow, is_email_taken},
-    agents, audit, personal_tokens, sessions,
+    audit, sessions,
     users::repository as users,
+    verification::service as verification,
   },
   services::{oidc::VerifiedIdentity, token},
   utils::validate,
@@ -32,7 +33,7 @@ pub async fn resolve(
     return Err(Failure::new("domain_not_allowed").email(who.email.as_deref()));
   }
   if let Some(user_id) = repository::linked_user(&mut *tx, &row.id, &who.subject).await? {
-    let account = accounts::find_by_id(&mut *tx, Realm::App, &user_id)
+    let account = accounts::find_by_id_for_update(tx, Realm::App, &user_id)
       .await?
       .ok_or_else(|| Failure::new("failed"))?;
     if !account.is_active() {
@@ -46,7 +47,9 @@ pub async fn resolve(
   }
   let email = idp::confirmed_email(row, who)
     .ok_or_else(|| Failure::new("email_unverified").email(who.email.as_deref()))?;
-  match accounts::find_by_email(&mut *tx, Realm::App, &email).await? {
+  // Locked, so a first sign-in by emailed code taking the account back can't
+  // run at the same time as this link.
+  match accounts::find_by_email_for_update(tx, Realm::App, &email).await? {
     Some(account) => link_existing(tx, row, who, account).await,
     None if row.allow_signup => sign_up(tx, row, who, &email).await,
     None => Err(Failure::new("account_not_found").email(Some(&email))),
@@ -55,8 +58,8 @@ pub async fn resolve(
 
 /// The email matches an account: link it. An account that never confirmed
 /// its email may belong to whoever typed it in, so its password, sessions,
-/// personal tokens, agents and provider links go before the new link is
-/// made, and the email counts as confirmed now.
+/// personal tokens, agents, unused codes and provider links go before the
+/// new link is made, and the email counts as confirmed now.
 async fn link_existing(
   tx: &mut PgConnection,
   row: &repository::ProviderRow,
@@ -118,8 +121,8 @@ async fn reset_unconfirmed(
   tx: &mut PgConnection,
   account: &AccountRow,
 ) -> Result<serde_json::Value, Failure> {
-  accounts::clear_password(&mut *tx, Realm::App, &account.id).await?;
   accounts::mark_verified(&mut *tx, Realm::App, &account.id).await?;
+  let password_removed = accounts::remove_password(&mut *tx, Realm::App, &account.id).await?;
   let sessions_ended = sessions::service::revoke_all(
     tx,
     Realm::App,
@@ -128,15 +131,15 @@ async fn reset_unconfirmed(
     "unconfirmed_account_linked",
   )
   .await?;
-  let tokens_deleted = personal_tokens::repository::delete_all(&mut *tx, &account.id).await?;
-  let agents_disabled =
-    agents::repository::disable_all_owned_by_user(&mut *tx, &account.id).await?;
+  // The same take-back as a first sign-in by emailed code: unused codes,
+  // personal tokens and agents go too.
+  let removed = verification::remove_unproven_access(tx, &account.id).await?;
   let links_removed = repository::delete_identities_of_user(tx, &account.id).await?;
   Ok(serde_json::json!({
-    "passwordRemoved": account.password_hash.is_some(),
+    "passwordRemoved": password_removed,
     "sessionsEnded": sessions_ended,
-    "personalTokensDeleted": tokens_deleted,
-    "agentsDisabled": agents_disabled,
+    "personalTokensDeleted": removed.personal_tokens,
+    "agentsDeleted": removed.agents,
     "linksRemoved": links_removed,
   }))
 }

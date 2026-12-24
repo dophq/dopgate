@@ -153,7 +153,7 @@ The verifier also tells your callback page that the sign-in is one it started. W
 
 The provider's name and picture fill a new account once. Dopgate never copies them again, so changes your app or the user makes stay.
 
-When the matching account never confirmed its email, whoever created it may not be the person signing in now. Dopgate still links it and marks the email confirmed, but first removes its password, ends its sessions, deletes its personal tokens, turns off its agents and removes the providers linked to it, so nothing its creator set up keeps working. The user can set a new password with an emailed code.
+When the matching account never confirmed its email, whoever created it may not be the person signing in now. Dopgate still links it and marks the email confirmed, but first removes its password, ends its sessions, deletes its personal tokens and agents, voids its unused emailed codes and removes the providers linked to it, the same as a first sign-in by emailed code, so nothing its creator set up keeps working. The user can set a new password with an emailed code.
 
 ### Tell the user about a new link
 

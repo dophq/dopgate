@@ -82,7 +82,7 @@ Every provider sign-in uses PKCE with S256 and, for OpenID Connect, a nonce. Dop
 
 A sign-in is bound to the browser that started it by the HttpOnly `dopgate_sso` cookie, scoped to `/api/v1/auth/sso` and marked `Secure` behind HTTPS. A callback is taken once, only by that browser, within 10 minutes. The handoff code to the app works once, for 60 seconds, and only goes to Dopgate's own origin or one in `DOPGATE_ALLOWED_ORIGINS`; an app can bind it to a verifier of its own with `codeChallenge`. Request logs name the path only, so codes and tickets in query strings stay out of them.
 
-An email links to an existing account only when the provider confirms it, by the claim its preset names (`xms_edov` for Microsoft Entra ID). Linking an account that never confirmed its email removes its password, sessions, personal tokens, agents and provider links. Every provider that is on can sign in to any account whose email it confirms, so add only providers you trust and set allowed domains on shared ones. See [Single sign-on](/guide/single-sign-on#security-notes).
+An email links to an existing account only when the provider confirms it, by the claim its preset names (`xms_edov` for Microsoft Entra ID). Linking an account that never confirmed its email removes its password, sessions, personal tokens, agents, unused emailed codes and provider links, as a first sign-in by emailed code does. Every provider that is on can sign in to any account whose email it confirms, so add only providers you trust and set allowed domains on shared ones. See [Single sign-on](/guide/single-sign-on#security-notes).
 
 ## Admins and users
 

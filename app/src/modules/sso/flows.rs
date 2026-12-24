@@ -608,9 +608,22 @@ async fn finish_link(
   let user_id = flow.user_id.as_deref().unwrap_or_default();
   let pool = state.db.pool();
   let mut tx = pool.begin().await?;
-  let user = account_rows::find_by_id(&mut *tx, Realm::App, user_id)
+  let user = account_rows::find_by_id_for_update(&mut tx, Realm::App, user_id)
     .await?
     .ok_or_else(|| Failure::new("expired"))?;
+  // Checked again under the lock: the session may have ended while the user
+  // was at the provider, for example when the account was taken back.
+  let still_live = sessions::repository::live_account(
+    &mut *tx,
+    Realm::App,
+    flow.session_id.as_deref().unwrap_or_default(),
+    user_id,
+  )
+  .await?
+  .is_some_and(|live| live.status == crate::models::UserStatus::Active);
+  if !still_live {
+    return Err(Failure::new("expired"));
+  }
   match repository::linked_user(&mut *tx, &row.id, &who.subject).await? {
     Some(owner) if owner != user_id => {
       return Err(Failure::new("identity_taken").email(Some(&user.email)));
@@ -715,7 +728,11 @@ pub async fn exchange(
     _ => return Err(handoff_invalid()),
   }
   let result = SignInResult::parse(&handoff.result).ok_or_else(HttpError::internal)?;
-  let account = account_rows::find_by_id(pool, Realm::App, &handoff.user_id)
+  let provider = repository::find_provider(pool, &handoff.provider_id)
+    .await?
+    .ok_or_else(handoff_invalid)?;
+  let mut tx = pool.begin().await?;
+  let account = account_rows::find_by_id_for_update(&mut tx, Realm::App, &handoff.user_id)
     .await?
     .ok_or_else(handoff_invalid)?;
   if !account.is_active() {
@@ -724,10 +741,6 @@ pub async fn exchange(
       "This account is disabled. Contact an administrator.",
     ));
   }
-  let provider = repository::find_provider(pool, &handoff.provider_id)
-    .await?
-    .ok_or_else(handoff_invalid)?;
-  let mut tx = pool.begin().await?;
   let grant = sessions::service::start_sso(&mut tx, &account, &provider.id, user_agent).await?;
   tx.commit().await?;
   let tokens = auth::service::app_tokens(state, &account.id, grant).await?;

@@ -13,9 +13,11 @@ import {
   auditEvents,
   NEW_PASSWORD,
   sessionOf,
+  signUp,
   withSettings,
   wrongCode,
 } from "./auth.support.ts";
+import { turnOff, turnOn } from "./tokens.support.ts";
 
 const app = useServer();
 
@@ -394,7 +396,7 @@ test(
   {
     tag: ["@auth", "@smoke"],
     annotation: about(
-      "A user who asks for a login code and confirms it gets tokens and a session with method otp. The code proves the inbox, so an unverified email becomes verified. Accounts with no password can sign in this way.",
+      "A user who asks for a login code and confirms it gets tokens and a session with method otp. The code proves the inbox, so an unverified email becomes verified and a password set before that stops working. Accounts with no password can sign in this way.",
     ),
   },
   async () => {
@@ -437,9 +439,11 @@ test(
       const events = await auditEvents(app, "user.signed_in", pending.email);
       expect(events[0]!.metadata.method).toBe("otp");
     });
-    await step("Password sign-in works now that the email is verified", async () => {
+    await step("The password from before the email was verified is gone", async () => {
+      expect(confirmed.data.user.hasPassword).toBe(false);
       const login = await app.api.post("/auth/login", { email: pending.email, password: PASSWORD });
-      expect(login.status).toBe(200);
+      expect(login.status).toBe(401);
+      expect(login.code).toBe("AUTHENTICATION_INVALID");
     });
     await step("A user without a password signs in with a code", async () => {
       const result = await sendAndConfirm(codeOnly.email);
@@ -464,6 +468,103 @@ test(
       expect(result.data.refreshToken).toBeNull();
       expect(result.setCookies[0]).toMatch(/^dopgate_refresh=dgr_/);
     });
+  },
+);
+
+test(
+  "signing up with someone else's email leaves nothing behind once the owner signs in with a code",
+  {
+    tag: ["@auth", "@security", "@tokens"],
+    annotation: about(
+      "A stranger signs up with an email that isn't theirs, on an instance that lets unverified users in, and makes a personal token and an agent and starts an email change. When the owner first signs in with an emailed code, the stranger's password, session, tokens and email change all stop working. The owner sets a password with a reset, and later code sign-ins keep it.",
+    ),
+  },
+  async () => {
+    const email = app.email("owner");
+    const elsewhere = app.email("elsewhere");
+    const withCode = async () => {
+      const before = await app.mail.count(email);
+      await app.api.post("/auth/verification/send", { email, purpose: "login" });
+      await app.mail.last(email, { after: before });
+      return app.api.post("/auth/verification/confirm", {
+        email,
+        purpose: "login",
+        code: await app.mail.code(email),
+      });
+    };
+    const passwordSignIn = (password: string) => app.api.post("/auth/login", { email, password });
+    await turnOn(app);
+    try {
+      await withSettings(app, "signup", { requireEmailVerification: false }, async () => {
+        const stranger = await app.newApi("stranger");
+        const made = await step("A stranger signs up with the owner's email and makes tokens", async () => {
+          const signedUp = await signUp(stranger, email);
+          expect(signedUp.status).toBe(201);
+          stranger.token = signedUp.data.tokens.accessToken;
+          const pat = await stranger.post("/auth/personal-tokens", { name: "script" });
+          const agent = await stranger.post("/auth/agents", { name: "bot" });
+          expect([pat.status, agent.status]).toEqual([201, 201]);
+          return {
+            refreshToken: signedUp.data.tokens.refreshToken as string,
+            tokens: [app.secret(pat.data.token), app.secret(agent.data.token)],
+          };
+        });
+        await step("They ask to move the account to their own email", async () => {
+          const moved = await stranger.post("/auth/email/change", { newEmail: elsewhere, password: PASSWORD });
+          expect(moved.status).toBe(200);
+        });
+        const owner = await step("The owner signs in with an emailed code", withCode);
+        await step("The account is verified and has no password", async () => {
+          expect(owner.status).toBe(200);
+          expect(owner.data.user).toMatchObject({ emailVerified: true, hasPassword: false });
+        });
+        await step("The stranger's password answers AUTHENTICATION_INVALID", async () => {
+          expect((await passwordSignIn(PASSWORD)).code).toBe("AUTHENTICATION_INVALID");
+        });
+        await step("The stranger's session is over", async () => {
+          expect((await stranger.get("/auth/me")).status).toBe(401);
+          const refreshed = await app.api.post("/auth/refresh", { refreshToken: made.refreshToken });
+          expect(refreshed.status).toBe(401);
+        });
+        await step("The stranger's personal token and agent token are refused", async () => {
+          for (const token of made.tokens) {
+            expect((await app.api.post("/auth/token", { token })).status).toBe(401);
+          }
+        });
+        await step("The stranger's email change code is refused", async () => {
+          const result = await app.api.post("/auth/verification/confirm", {
+            email: elsewhere,
+            purpose: "email_change",
+            code: await app.mail.code(elsewhere),
+          });
+          expect(result.code).toBe("CODE_INVALID");
+        });
+        await step("The audit log says what was taken away", async () => {
+          const [event] = await auditEvents(app, "user.email_verified", email);
+          expect(event!.metadata).toEqual({
+            passwordRemoved: true,
+            sessionsEnded: 1,
+            personalTokensDeleted: 1,
+            agentsDeleted: 1,
+          });
+        });
+        await step("The owner sets a password, and the next code sign-in keeps it", async () => {
+          const before = await app.mail.count(email);
+          await app.api.post("/auth/password/forgot", { email });
+          await app.mail.last(email, { after: before });
+          const reset = await app.api.post("/auth/password/reset", {
+            email,
+            code: await app.mail.code(email),
+            newPassword: NEW_PASSWORD,
+          });
+          expect(reset.status).toBe(200);
+          expect((await withCode()).data.user.hasPassword).toBe(true);
+          expect((await passwordSignIn(NEW_PASSWORD)).status).toBe(200);
+        });
+      });
+    } finally {
+      await turnOff(app);
+    }
   },
 );
 
