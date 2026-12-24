@@ -1,5 +1,10 @@
 import { useQueryCache, type EntryKey } from "@pinia/colada";
-import type { AdminUser, Agent } from "~/services/types";
+import type {
+  AdminUser,
+  Agent,
+  SsoProvider,
+  SsoProviderList,
+} from "~/services/types";
 import { keys } from "./keys";
 
 /**
@@ -33,6 +38,19 @@ export function useInvalidate() {
     userTokensChanged: (userId: string) => refresh(keys.users.tokens(userId)),
     adminsChanged: () => refresh(keys.admins),
     templatesChanged: () => refresh(keys.templates.root),
+    /** A provider changed: put the server's copy in the list. */
+    ssoProviderChanged(provider: SsoProvider): Promise<void> {
+      const list = cache.getQueryData<SsoProviderList>(keys.sso.providers);
+      if (list)
+        cache.setQueryData(keys.sso.providers, {
+          ...list,
+          providers: list.providers.map((item) =>
+            item.id === provider.id ? provider : item,
+          ),
+        });
+      return refresh(keys.sso.providers);
+    },
+    ssoProvidersChanged: () => refresh(keys.sso.providers),
     settingsChanged: () => refresh(keys.settings),
     signingKeysChanged: () => refresh(keys.signingKeys),
     accountChanged: () => refresh(keys.account.root),

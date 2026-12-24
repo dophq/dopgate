@@ -1,4 +1,4 @@
-// Helpers for the single sign-on specs (api/sso-*.spec.ts). A browser is an
+// Helpers for the single sign-on specs. In the API specs a browser is an
 // ApiClient with its own cookie jar: it follows Dopgate's redirects by hand
 // so the test sees every step, and visits the fake provider in between.
 import {
@@ -7,8 +7,8 @@ import {
   type App,
   type ApiClient,
   type ApiResult,
-} from "../harness/index.ts";
-import { person, startOidc, type Next, type Oidc } from "../harness/oidc.ts";
+} from "./index.ts";
+import { person, startOidc, type Next, type Oidc } from "./oidc.ts";
 
 /** The app's origin, allowed in DOPGATE_ALLOWED_ORIGINS. */
 export const APP_ORIGIN = "https://app.example.com";
@@ -23,13 +23,13 @@ export const SSO_ENV = { DOPGATE_ALLOWED_ORIGINS: APP_ORIGIN };
  * provider is unique per issuer and client ID. Its client secret is an
  * `app.value()`, so the leak check proves the server never logs it.
  */
-export function useOidc(app: App): () => Promise<Oidc> {
+export function useOidc(app: App): (host?: "127.0.0.1" | "localhost") => Promise<Oidc> {
   const started: Oidc[] = [];
   test.afterAll(async () => {
     for (const idp of started) await idp.stop();
   });
-  return async () => {
-    const idp = await startOidc(app.value());
+  return async (host) => {
+    const idp = await startOidc(app.value(), undefined, host);
     started.push(idp);
     return idp;
   };

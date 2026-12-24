@@ -7,6 +7,7 @@ const PAGES = [
   { link: "Users", path: "/users", heading: "Users" },
   { link: "Agents", path: "/agents", heading: "Agents" },
   { link: "Admins", path: "/admins", heading: "Admins" },
+  { link: "Single sign-on", path: "/sso", heading: "Single sign-on" },
   { link: "Email templates", path: "/templates", heading: "Email templates" },
   { link: "Signing keys", path: "/keys", heading: "Signing keys" },
   { link: "Settings", path: "/settings", heading: "Settings" },
@@ -15,7 +16,7 @@ const PAGES = [
 
 const GROUPS = {
   Accounts: ["Users", "Agents", "Admins"],
-  Authentication: ["Email templates", "Signing keys"],
+  Authentication: ["Single sign-on", "Email templates", "Signing keys"],
   Instance: ["Settings", "Audit log"],
 };
 

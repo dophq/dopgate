@@ -1,0 +1,9 @@
+export { default as Auth0Logo } from "./Auth0.logo.vue";
+export { default as ClerkLogo } from "./Clerk.logo.vue";
+export { default as GitHubLogo } from "./GitHub.logo.vue";
+export { default as GoogleLogo } from "./Google.logo.vue";
+export { default as KeycloakLogo } from "./Keycloak.logo.vue";
+export { default as MicrosoftLogo } from "./Microsoft.logo.vue";
+export { default as OktaLogo } from "./Okta.logo.vue";
+export { default as OpenIdLogo } from "./OpenId.logo.vue";
+export { default as SupabaseLogo } from "./Supabase.logo.vue";

@@ -15,7 +15,7 @@ The sign-in page is at `/sign-in` and accepts a password or an emailed code. Aft
 
 ## Pages
 
-The sidebar groups the pages under **Accounts** (Users, Agents, Admins), **Authentication** (Email templates, Signing keys), and **Instance** (Settings, Audit log). Your own **Account** page and **Sign out** are in the account menu.
+The sidebar groups the pages under **Accounts** (Users, Agents, Admins), **Authentication** (Single sign-on, Email templates, Signing keys), and **Instance** (Settings, Audit log). Your own **Account** page and **Sign out** are in the account menu.
 
 | Page | Path | What you do there |
 | --- | --- | --- |
@@ -24,6 +24,9 @@ The sidebar groups the pages under **Accounts** (Users, Agents, Admins), **Authe
 | Agents | `/agents` | Every agent and its owner, with search and a status filter. Create an agent you own, with its capabilities; its token shows once. |
 | Agent | `/agents/{id}` | The agent's owner, token, and capabilities. The owner edits it and regenerates the token; any admin turns it off, back on, or deletes it. |
 | Admins | `/admins` | See root and every admin. Root adds admins and turns them off, back on, or removes them. |
+| Single sign-on | `/sso` | See the providers your users can sign in with, their status, and how many accounts each one has linked. |
+| Add provider | `/sso/new` | Pick a provider, follow the steps for its own console, paste the details, and run a test sign-in. See [Single sign-on](/guide/single-sign-on). |
+| Provider | `/sso/{id}` | Test the provider, turn it on or off, choose who can sign in, replace its client secret, copy its start URL for your app, or remove it. |
 | Email templates | `/templates` | See the six emails and which ones are customized. |
 | Template | `/templates/{name}` | Edit the subject, HTML, and text, copy a variable's placeholder, preview the result, send a test to the test email address, or reset to the built-in version. |
 | Settings | `/settings` | Sign-up rules, the minimum password length, codes and lockout, token lifetimes, whether users can make personal tokens and agents, and branding. The SMTP section is editable unless the server config names a server (`DOPGATE_SMTP_URL` or the config file), and has a button that sends a test email. Test emails go to root unless you save another address next to it. |

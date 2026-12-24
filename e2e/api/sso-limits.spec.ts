@@ -1,6 +1,6 @@
 import { about, expect, step, test, useServer } from "../harness/index.ts";
 import { person } from "../harness/oidc.ts";
-import { CALLBACK, readyProvider, SSO_ENV, useOidc, walk } from "./sso.support.ts";
+import { CALLBACK, readyProvider, SSO_ENV, useOidc, walk } from "../harness/sso.ts";
 
 // The real per-address limit: 20 sign-in requests a minute.
 const app = useServer({ env: SSO_ENV, relaxLimits: false });

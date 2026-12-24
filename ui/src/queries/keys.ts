@@ -41,6 +41,10 @@ export const keys = {
     list: ["templates", "list"] as EntryKey,
     one: (name: string): EntryKey => ["templates", "one", name],
   },
+  sso: {
+    presets: ["sso", "presets"] as EntryKey,
+    providers: ["sso", "providers"] as EntryKey,
+  },
   settings: ["settings"] as EntryKey,
   signingKeys: ["signing-keys"] as EntryKey,
   audit: {

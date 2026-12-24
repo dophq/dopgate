@@ -44,6 +44,21 @@ export const router = createRouter({
       component: () => import("~/pages/Admins/Admins.page.vue"),
     },
     {
+      path: "/sso",
+      name: "sso",
+      component: () => import("~/pages/SsoProviders/SsoProviders.page.vue"),
+    },
+    {
+      path: "/sso/new",
+      name: "sso-new",
+      component: () => import("~/pages/SsoProviderNew/SsoProviderNew.page.vue"),
+    },
+    {
+      path: "/sso/:id",
+      name: "sso-provider",
+      component: () => import("~/pages/SsoProvider/SsoProvider.page.vue"),
+    },
+    {
       path: "/templates",
       name: "templates",
       component: () => import("~/pages/Templates/Templates.page.vue"),
