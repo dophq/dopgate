@@ -79,7 +79,7 @@ test(
   {
     tag: ["@console", "@sso"],
     annotation: about(
-      "Saving a new secret would lock people out until a test passes, so the page asks. Cancel changes nothing. After the yes, the provider is off, the app no longer offers it, and it needs a new test.",
+      "Saving a new secret would lock people out until a test passes, so the page asks. Until it is saved, the page says why it can't test. Cancel changes nothing. After the yes, the provider is off, the app no longer offers it, and it needs a new test.",
     ),
   },
   async ({ page }) => {
@@ -89,6 +89,8 @@ test(
     const dialog = page.getByRole("dialog", { name: "Save and turn Acme SSO off?" });
     await step("Cancel keeps the provider on", async () => {
       await card.getByLabel("New client secret").fill(app.value());
+      await expect(page.getByRole("button", { name: "Test sign-in" })).toBeDisabled();
+      await expect(page.getByText("Can't test yet. Save or discard your changes first.")).toBeVisible();
       await card.getByRole("button", { name: "Save" }).click();
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(dialog).toHaveCount(0);
@@ -105,15 +107,81 @@ test(
 );
 
 test(
+  "a new issuer warns that it disconnects accounts, then does",
+  {
+    tag: ["@console", "@sso"],
+    annotation: about(
+      "Links belong to the old issuer, so saving a new one removes them. The dialog says how many accounts that is. After the yes the provider is off, nothing is linked to it, and the account is still there.",
+    ),
+  },
+  async ({ page }) => {
+    const idp = await newOidc();
+    const id = await readyProvider(app, idp, { displayName: "Moving SSO" });
+    const { user } = await signedIn(app, idp, id, person("ana", `${app.uniq("ana")}@dopbase.com`));
+    const root = await app.root();
+    const other = await newOidc();
+    await openAs(page, root, `/sso/${id}`);
+    await step("Save another issuer and read the warning", async () => {
+      const card = page.getByRole("form", { name: "Connection" });
+      await card.getByLabel("Issuer URL").fill(other.issuer);
+      await card.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("dialog", { name: "Save the new issuer?" })).toContainText(
+        "This turns Moving SSO off until a new test passes and disconnects its 1 linked account.",
+      );
+    });
+    await step("After the yes it is off and nothing is linked", async () => {
+      await page.getByRole("dialog").getByRole("button", { name: "Save and disconnect" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(status(page)).toHaveText("Off, needs a test");
+      const links = await root.api.get(`/admin/users/${user.id}/identities`, { record: false });
+      expect(links.data).toEqual([]);
+    });
+  },
+);
+
+test(
+  "a secret typed for one provider doesn't follow to another",
+  {
+    tag: ["@console", "@sso"],
+    annotation: about(
+      "The browser's history can jump straight from one provider's page to another's. The second page starts clean, without the secret typed on the first.",
+    ),
+  },
+  async ({ page }) => {
+    const first = await addProvider(app, await newOidc(), { displayName: "First SSO" });
+    const second = await addProvider(app, await newOidc(), { displayName: "Second SSO" });
+    await openAs(page, await app.root(), `/sso/${first.data.id}`);
+    await seeHeading(page, "First SSO");
+    const secret = page.getByLabel("New client secret");
+    await step("Go to the other provider and type a secret", async () => {
+      await page.getByTestId("breadcrumb").getByRole("link", { name: "Single sign-on" }).click();
+      await page.getByTestId("provider-row").filter({ hasText: "Second SSO" }).click();
+      await seeHeading(page, "Second SSO");
+      await expect(page).toHaveURL(new RegExp(`/sso/${second.data.id}$`));
+      await secret.fill(app.value());
+    });
+    await step("Jump back two pages to the first one", async () => {
+      await page.evaluate(() => history.go(-2));
+      await seeHeading(page, "First SSO");
+      await expect(secret).toHaveValue("");
+    });
+  },
+);
+
+test(
   "a provider turns off and back on without a new test",
   {
     tag: ["@console", "@sso"],
     annotation: about(
-      "Turn off in the Actions menu asks first, then the app stops offering the provider. Turn on works right away, because its test still counts.",
+      "Turn off in the Actions menu asks first, then the app stops offering the provider. Turn on works right away, because its test still counts. The page mentions that whoever tested it isn't on an allowed domain, which doesn't stop anyone from turning it on.",
     ),
   },
   async ({ page }) => {
-    const id = await readyProvider(app, await newOidc(), { displayName: "Acme SSO" });
+    // The harness tests it as root@dopbase.com.
+    const id = await readyProvider(app, await newOidc(), {
+      displayName: "Acme SSO",
+      allowedDomains: ["acme.dev"],
+    });
     await openAs(page, await app.root(), `/sso/${id}`);
     await step("Turn it off", async () => {
       await page.getByTestId("provider-actions").click();
@@ -122,7 +190,10 @@ test(
       await expect(status(page)).toHaveText("Off, ready to turn on");
       expect(await offered(id)).toBe(false);
     });
-    await step("Turn it back on", async () => {
+    await step("Turn it back on, past the note about the tester's email", async () => {
+      await expect(page.getByTestId("provider-off")).toContainText(
+        "root@dopbase.com isn't on an allowed domain",
+      );
       await page.getByRole("button", { name: "Turn on" }).click();
       await expect(status(page)).toHaveText("On");
       expect(await offered(id)).toBe(true);

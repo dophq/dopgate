@@ -5,10 +5,12 @@ import { mountController, settle } from "~/tests/mount-controller";
 import {
   admin,
   apiError,
+  CALLBACK_URL,
   maya,
   root,
   sessionFixture,
   signInAs,
+  ssoProviderFixture,
   userFixture,
 } from "~/tests/fixtures";
 import { useUserController } from "./User.controller";
@@ -36,6 +38,18 @@ const github: SsoIdentity = {
   provider: { id: "sso_github", displayName: "GitHub", preset: "github" },
 };
 
+/** What the server has set up: Google and GitHub, on unless told. */
+function providersAre(off: string[] = []) {
+  vi.mocked(adminApi.fetchSsoProviders).mockResolvedValue({
+    callbackUrl: CALLBACK_URL,
+    canStoreSecrets: true,
+    publicUrlSecure: true,
+    providers: ["sso_google", "sso_github"].map((id) =>
+      ssoProviderFixture({ id, enabled: !off.includes(id) }),
+    ),
+  });
+}
+
 let shown: AdminUser;
 
 beforeEach(() => {
@@ -45,6 +59,8 @@ beforeEach(() => {
   vi.mocked(adminApi.fetchUser).mockImplementation(async () => shown);
   vi.mocked(adminApi.fetchUserSessions).mockResolvedValue([sessionFixture()]);
   vi.mocked(adminApi.fetchUserIdentities).mockResolvedValue([google, github]);
+  vi.mocked(adminApi.deleteUserIdentity).mockResolvedValue(null);
+  providersAre();
   vi.mocked(adminApi.listAuditEvents).mockResolvedValue({
     items: [],
     nextCursor: null,
@@ -92,6 +108,25 @@ describe("useUserController", () => {
     });
     expect(c.facts.value[2]?.value).toBe("Never");
     expect(c.facts.value[3]?.value).toBe("Email code, Google, or GitHub");
+  });
+
+  it("leaves a turned-off provider out of the ways to sign in", async () => {
+    providersAre(["sso_google"]);
+    const c = await mountAs(root, userFixture({ hasPassword: false }));
+    expect(c.facts.value[3]?.value).toBe("Email code or GitHub");
+    expect(c.isOff(google)).toBe(true);
+    expect(c.isOff(github)).toBe(false);
+  });
+
+  it("doesn't pass off the known ways as all of them", async () => {
+    vi.mocked(adminApi.fetchUserIdentities).mockRejectedValue(
+      apiError(500, "INTERNAL_ERROR", "Internal error."),
+    );
+    const c = await mountAs(root, userFixture({ hasPassword: false }));
+    expect(c.identitiesError.value).toBe("Couldn't load connected providers.");
+    expect(c.facts.value[3]?.value).toBe(
+      "Email code (couldn't load providers)",
+    );
   });
 
   it("lets every admin manage every user", async () => {
@@ -297,24 +332,59 @@ describe("useUserController", () => {
     expect(c.confirmError.value).toBe("Root can't be deleted.");
   });
 
-  it("disconnects one provider and keeps the other", async () => {
+  it("asks before it disconnects one provider and keeps the other", async () => {
     const c = await mountAs();
+    c.askDisconnect(google);
+    expect(adminApi.deleteUserIdentity).not.toHaveBeenCalled();
     vi.mocked(adminApi.fetchUserIdentities).mockResolvedValue([github]);
-    await c.disconnect(google);
+    await c.disconnect();
     expect(adminApi.deleteUserIdentity).toHaveBeenCalledWith(
       maya.id,
       "idn_google",
     );
     expect(c.identities.value).toEqual([github]);
+    expect(c.toDisconnect.value).toBeNull();
   });
 
-  it("names the provider that couldn't be disconnected", async () => {
+  it.each([
+    ["Maya@example.com", "Signing in with Google as Maya@example.com links it"],
+    ["maya@gmail.com", "Signing in there won't open this account again"],
+    [null, "may not open this account again"],
+  ])("says what a link with the email %s means", async (email, warning) => {
+    const c = await mountAs();
+    c.askDisconnect({ ...google, email });
+    expect(c.disconnectWarning.value).toContain(warning);
+  });
+
+  it("sends one request for two clicks on Disconnect", async () => {
+    const c = await mountAs();
+    c.askDisconnect(google);
+    await Promise.all([c.disconnect(), c.disconnect()]);
+    expect(adminApi.deleteUserIdentity).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the dialog open and names the provider when it fails", async () => {
     vi.mocked(adminApi.deleteUserIdentity).mockRejectedValue(
-      new TypeError("Failed to fetch"),
+      apiError(500, "INTERNAL_ERROR", "Internal error."),
     );
     const c = await mountAs();
-    await c.disconnect(google);
+    c.askDisconnect(google);
+    await c.disconnect();
     expect(c.disconnectError.value).toBe("Couldn't disconnect Google.");
-    expect(c.disconnecting.value).toBeNull();
+    expect(c.toDisconnect.value).toEqual(google);
+    expect(c.disconnecting.value).toBe(false);
+  });
+
+  it("counts a link that is already gone as disconnected", async () => {
+    vi.mocked(adminApi.deleteUserIdentity).mockRejectedValue(
+      apiError(404, "SSO_IDENTITY_NOT_FOUND", "No such link."),
+    );
+    const c = await mountAs();
+    c.askDisconnect(google);
+    vi.mocked(adminApi.fetchUserIdentities).mockResolvedValue([github]);
+    await c.disconnect();
+    expect(c.identities.value).toEqual([github]);
+    expect(c.toDisconnect.value).toBeNull();
+    expect(c.disconnectError.value).toBeNull();
   });
 });

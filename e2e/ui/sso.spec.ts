@@ -61,17 +61,17 @@ test(
         /Acme SSO\s*Keycloak/,
         "On",
         "dopbase.com",
-        "1",
       ]);
+      await expect(row("Acme SSO").getByRole("cell").nth(3)).toHaveText("1");
     });
     await step("Partners still needs a test and lets in any email", async () => {
       await expect(row("Partners").getByRole("cell")).toContainText([
         "Partners",
         "Needs a test",
         "Any email",
-        "0",
-        "Never",
       ]);
+      await expect(row("Partners").getByRole("cell").nth(3)).toHaveText("0");
+      await expect(row("Partners").getByRole("cell").nth(4)).toHaveText("Never");
     });
     await step("A click on the row opens the provider", async () => {
       await row("Acme SSO").getByText("On", { exact: true }).click();

@@ -76,17 +76,20 @@ const dragging = ref(false);
 let drag = { fromX: 0, fromPosition: 0, ratio: 1 };
 
 /**
- * Starts a mouse drag. Touch and pen pan the scroller natively. `ratio` is
- * how far the value moves per pixel: the value follows the mouse, and the
- * bar moves it the other way, like a scrollbar.
+ * `ratio` is how far the value moves per pixel: the value follows the
+ * pointer, and the bar moves it the other way, like a scrollbar.
  */
 function startDrag(event: PointerEvent, ratio: number): void {
   const el = scroller.value;
-  if (!el || !slides.value) return;
-  if (event.pointerType !== "mouse" || event.button !== 0) return;
+  if (!el || !slides.value || event.button !== 0) return;
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   drag = { fromX: event.clientX, fromPosition: el.scrollLeft, ratio };
   dragging.value = true;
+}
+
+/** The browser already slides the text itself for touch and pen. */
+function dragText(event: PointerEvent): void {
+  if (event.pointerType === "mouse") startDrag(event, -1);
 }
 
 function moveDrag(event: PointerEvent): void {
@@ -128,7 +131,7 @@ function selectAll(): void {
         @scroll="measure"
         @mousedown="keepFromSelecting"
         @dblclick="selectAll"
-        @pointerdown="startDrag($event, -1)"
+        @pointerdown="dragText"
         @pointermove="moveDrag"
         @pointerup="endDrag"
         @pointercancel="endDrag">

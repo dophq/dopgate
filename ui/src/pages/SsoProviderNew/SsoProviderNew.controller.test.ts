@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as adminApi from "~/services/admin.api";
-import { mountController, settle } from "~/tests/mount-controller";
+import type { SsoProvider } from "~/services/types";
+import { deferred, mountController, settle } from "~/tests/mount-controller";
 import {
   apiError,
   CALLBACK_URL,
@@ -41,15 +42,17 @@ beforeEach(() => {
 });
 afterEach(() => leave.mockRestore());
 
-async function mountFor(preset: string) {
+async function mountPage(preset: string) {
   route.query = { provider: preset };
   signInAs();
-  const { controller } = mountController(useSsoProviderNewController);
+  const { controller, unmount } = mountController(useSsoProviderNewController);
   await settle();
   controller.draft.clientId = " dopgate ";
   controller.draft.clientSecret = "s3cret";
-  return controller;
+  return { controller, unmount };
 }
+
+const mountFor = async (preset: string) => (await mountPage(preset)).controller;
 
 const sent = () => vi.mocked(adminApi.createSsoProvider).mock.calls[0]?.[0];
 
@@ -117,6 +120,43 @@ describe("useSsoProviderNewController", () => {
       state: { testError: "The provider didn't answer." },
     });
     expect(c.formError.value).toBeNull();
+  });
+
+  it("leaves an admin alone who left while the provider was saving", async () => {
+    const { promise, resolve } = deferred<SsoProvider>();
+    vi.mocked(adminApi.createSsoProvider).mockReturnValue(promise);
+    const { controller, unmount } = await mountPage("google");
+    const saving = controller.save(true);
+    unmount();
+    resolve(ssoProviderFixture());
+    await saving;
+    expect(adminApi.startSsoTest).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("leaves an admin alone who left while the test was starting", async () => {
+    const { promise, resolve } = deferred<{ url: string }>();
+    vi.mocked(adminApi.startSsoTest).mockReturnValue(promise);
+    const { controller, unmount } = await mountPage("google");
+    const saving = controller.save(true);
+    await settle();
+    unmount();
+    resolve({ url: TEST_URL });
+    await saving;
+    expect(replace).not.toHaveBeenCalled();
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it("keeps one provider's refusal off the form of the next pick", async () => {
+    const { promise, reject } = deferred<SsoProvider>();
+    vi.mocked(adminApi.createSsoProvider).mockReturnValue(promise);
+    const c = await mountFor("google");
+    const saving = c.save(false);
+    route.query = { provider: "github" };
+    reject(apiError(409, "SSO_PROVIDER_TAKEN", "Already added."));
+    await saving;
+    expect(c.formError.value).toBeNull();
+    expect(c.busy.value).toBeNull();
   });
 
   it("shows a refused issuer on its field and stays on the form", async () => {

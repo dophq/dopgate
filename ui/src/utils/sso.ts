@@ -1,4 +1,5 @@
 import type { SsoProvider } from "~/services/types";
+import type { SsoGuide } from "./ssoGuides";
 
 /** Off providers split in two: ready to turn on, or waiting for a test. */
 export type SsoState = "on" | "off" | "untested";
@@ -32,16 +33,18 @@ export interface TestFailure {
 const capitalized = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
-/**
- * What to say when a test comes back with `?error=<reason>`. `vendor` is
- * who the admin signed in with, such as "Google" or "your provider".
- */
-export function testFailure(reason: string, vendor: string): TestFailure {
+/** What to say when a test comes back with `?error=<reason>`. */
+export function testFailure(
+  reason: string,
+  { vendor, unconfirmedHint }: Pick<SsoGuide, "vendor" | "unconfirmedHint">,
+): TestFailure {
   switch (reason) {
+    // The server gives this one reason for a refused client, a refused
+    // scope and an ID token that fails a check.
     case "failed":
       return {
-        title: `${capitalized(vendor)} turned down the sign-in`,
-        text: "Check the client ID and client secret under Connection, then test again.",
+        title: `The sign-in at ${vendor} didn't go through`,
+        text: `${capitalized(vendor)} refused it, or its answer failed a check. Check the client ID and client secret under Connection first, then the client's scopes and signing keys at ${vendor}.`,
       };
     case "cancelled":
       return {
@@ -56,7 +59,9 @@ export function testFailure(reason: string, vendor: string): TestFailure {
     case "email_unverified":
       return {
         title: `${capitalized(vendor)} didn't confirm this email`,
-        text: "Test again with an account whose email is verified.",
+        text:
+          unconfirmedHint ??
+          "Test again with an account whose email is verified.",
       };
     case "expired":
       return {
@@ -74,4 +79,25 @@ export function testFailure(reason: string, vendor: string): TestFailure {
         text: "Test again. The audit log has the details.",
       };
   }
+}
+
+/**
+ * Whether `email` is outside a provider's allowed domains. A test passes
+ * without checking them, but a real sign-in doesn't.
+ */
+export function outsideDomains(
+  email: string | null,
+  allowed: string[],
+): boolean {
+  if (!email || allowed.length === 0) return false;
+  return !allowed.includes(email.split("@").pop()!.toLowerCase());
+}
+
+/**
+ * Whether two issuer URLs differ. The server tries both spellings of a
+ * slash at the end and keeps the one the provider answers to.
+ */
+export function issuerChanged(saved: string, typed: string): boolean {
+  const bare = (url: string) => url.trim().replace(/\/$/, "");
+  return bare(saved) !== bare(typed);
 }

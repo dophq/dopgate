@@ -143,7 +143,7 @@ export interface SsoIdentity {
   id: string;
   provider: Pick<SsoProvider, "id" | "displayName" | "preset">;
   /** The email at the provider, which can differ from the account's. */
-  email: string;
+  email: string | null;
   linkedAt: string;
   lastSignInAt: string | null;
 }

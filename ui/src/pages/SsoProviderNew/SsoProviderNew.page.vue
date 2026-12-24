@@ -31,6 +31,7 @@ const {
   formError,
   busy,
   save,
+  change,
   cancel,
   reload,
 } = useSsoProviderNewController();
@@ -97,11 +98,13 @@ const letter = (index: number) => `${String.fromCharCode(97 + index)}.`;
               class="min-w-0 flex-1 truncate text-sm font-semibold text-ink-strong">
               {{ guide.name }}
             </span>
-            <RouterLink
-              :to="{ name: 'sso-new' }"
-              class="rounded-control px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-raised hover:text-ink-strong">
+            <DgButton
+              size="sm"
+              variant="ghost"
+              :disabled="busy !== null"
+              @click="change">
               Change
-            </RouterLink>
+            </DgButton>
           </div>
 
           <SectionCard :title="guide.title">

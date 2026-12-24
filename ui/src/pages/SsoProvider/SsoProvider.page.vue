@@ -35,6 +35,7 @@ const {
   state,
   justTested,
   failure,
+  testerShutOut,
   domains,
   displayName,
   allowSignup,
@@ -56,11 +57,11 @@ const {
   turnOn,
   saveAccess,
   discardAccess,
-  disconnects,
   saveConnection,
   discardConnection,
   confirming,
   confirmError,
+  confirmCopy,
   ask,
   cancelConfirm,
   confirm,
@@ -68,8 +69,6 @@ const {
   facts,
   reload,
 } = useSsoProviderController();
-
-const name = computed(() => provider.value?.displayName ?? "");
 
 const status = computed(() => {
   switch (state.value) {
@@ -107,66 +106,14 @@ const steps = computed(() => {
   ];
 });
 
+const shutOutNote = computed(
+  () =>
+    `${provider.value?.testedEmail} isn't on an allowed domain, so that account can't sign in to your app this way.`,
+);
+
 const testLabel = computed(() =>
   failure.value || state.value === "off" ? "Test again" : "Test sign-in",
 );
-
-const accounts = (count: number) =>
-  `${count} ${count === 1 ? "account" : "accounts"}`;
-const linkedAccounts = (count: number) =>
-  `${count} linked ${count === 1 ? "account" : "accounts"}`;
-
-const confirmCopy = computed(() => {
-  const linked = provider.value?.linkedAccounts ?? 0;
-  const stay =
-    linked > 0
-      ? `The ${linkedAccounts(linked)} ${linked === 1 ? "stays" : "stay"} linked`
-      : null;
-  if (confirming.value === "remove")
-    return {
-      title: `Remove ${name.value}?`,
-      description:
-        linked > 0
-          ? `This disconnects ${accounts(linked)}. The accounts stay, and people can still sign in with a password or an emailed code.`
-          : "No accounts are linked to it. This can't be undone.",
-      confirmLabel: "Remove provider",
-      confirmWord: name.value,
-    };
-  if (confirming.value === "connection" && disconnects.value > 0) {
-    const cut = `disconnects its ${linkedAccounts(disconnects.value)}. The accounts stay.`;
-    return {
-      title: "Save the new issuer?",
-      description: provider.value?.enabled
-        ? `This turns ${name.value} off until a new test passes and ${cut}`
-        : `This ${cut}`,
-      confirmLabel: "Save and disconnect",
-      confirmWord: undefined,
-    };
-  }
-  if (confirming.value === "connection")
-    return {
-      title: `Save and turn ${name.value} off?`,
-      description: [
-        `People can't sign in with ${name.value} until a new test passes.`,
-        stay ? `${stay}.` : "",
-      ]
-        .join(" ")
-        .trim(),
-      confirmLabel: "Save and turn off",
-      confirmWord: undefined,
-    };
-  return {
-    title: `Turn ${name.value} off?`,
-    description: [
-      `People can't sign in with ${name.value} until you turn it back on.`,
-      stay
-        ? `${stay}, and you won't need a new test.`
-        : "You won't need a new test.",
-    ].join(" "),
-    confirmLabel: "Turn off",
-    confirmWord: undefined,
-  };
-});
 </script>
 
 <template>
@@ -209,19 +156,21 @@ const confirmCopy = computed(() => {
             </span>
           </template>
           <template #meta>
-            <DgStatus
-              class="mt-2"
-              :tone="status.tone"
-              data-testid="provider-status">
-              {{ status.text }}
-            </DgStatus>
+            <div class="mt-2 flex flex-wrap items-center gap-x-3 text-sm">
+              <DgStatus :tone="status.tone" data-testid="provider-status">
+                {{ status.text }}
+              </DgStatus>
+              <!-- The other states say this beside their own buttons. -->
+              <span v-if="state === 'on' && blocked" class="text-ink-muted">
+                Can't test yet. {{ blocked }}
+              </span>
+            </div>
           </template>
           <template #actions>
             <DgButton
               v-if="state === 'on' && !failure"
               :disabled="busy !== null || blocked !== null"
               :loading="busy === 'test'"
-              :title="blocked ?? undefined"
               @click="test">
               Test sign-in
             </DgButton>
@@ -332,6 +281,7 @@ const confirmCopy = computed(() => {
                     Its test passed on
                     {{ formatDate(provider.testedAt ?? "") }} as
                     {{ provider.testedEmail }}, so you can turn it on.
+                    <template v-if="testerShutOut">{{ shutOutNote }}</template>
                   </p>
                 </div>
                 <DgButton
@@ -389,6 +339,7 @@ const confirmCopy = computed(() => {
                       blocked ??
                       `You signed in as ${provider.testedEmail}. Turn ${provider.displayName} on when you're ready.`
                     }}
+                    <template v-if="testerShutOut">{{ shutOutNote }}</template>
                   </p>
                   <div class="flex flex-col-reverse gap-2 sm:flex-row">
                     <DgButton

@@ -1,7 +1,7 @@
 import { about, expect, step, test, useServer } from "../harness/index.ts";
 import { openAs } from "../harness/helpers.ts";
 import { person } from "../harness/oidc.ts";
-import { readyProvider, signedIn, SSO_ENV, useOidc } from "../harness/sso.ts";
+import { ACCOUNT_PAGE, readyProvider, signedIn, SSO_ENV, useOidc, walk } from "../harness/sso.ts";
 import { plainUser, userRow } from "./people.support.ts";
 
 const app = useServer({ env: SSO_ENV });
@@ -132,6 +132,47 @@ test(
     });
   },
 );
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test(
+    "a finger on the bar under a long ID slides it",
+    {
+      tag: ["@console", "@users"],
+      annotation: about(
+        "Swiping the ID itself is the browser's own scrolling. The bar under it answers to a finger too, and moves the ID the way a scrollbar does.",
+      ),
+    },
+    async ({ page }) => {
+      const ida = await plainUser(app);
+      await openAs(page, await app.root(), `/users/${ida.id}`);
+      const facts = page.getByTestId("user-facts");
+      const line = facts.getByRole("group", { name: "User ID" });
+      const slid = () => line.evaluate((el) => el.scrollLeft);
+      const touch = await page.context().newCDPSession(page);
+      /** Puts a finger on the bar, moves it sideways by `by` and lifts it. */
+      const swipe = async (by: number) => {
+        const box = (await facts.getByTestId("copy-line-bar").boundingBox())!;
+        const at = (x: number) => [{ x: box.x + box.width / 2 + x, y: box.y + box.height / 2 }];
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+        for (const part of [0.25, 0.5, 0.75, 1])
+          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(by * part) });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await step("Swipe the bar right to see the end of the ID", async () => {
+        await swipe(90);
+        await expect
+          .poll(slid)
+          .toBe(await line.evaluate((el) => el.scrollWidth - el.clientWidth));
+      });
+      await step("Swipe it left to come back", async () => {
+        await swipe(-90);
+        await expect.poll(slid).toBe(0);
+      });
+    },
+  );
+});
 
 test(
   "a user who signs in with codes and has not confirmed shows the matching badges",
@@ -644,7 +685,7 @@ test(
   {
     tag: ["@console", "@users", "@sso"],
     annotation: about(
-      "Someone signs in through a provider, which makes their account. Their page lists the provider with the email they use there, and the session names it. After Disconnect the link is gone on the server, the account and its session stay, and the next sign-in there with the same email links it back.",
+      "Someone signs in through a provider, which makes their account. Their page lists the provider with the email they use there, and the session names it. Disconnect asks first, and Cancel keeps the link. After the yes the link is gone on the server, and the account and its session stay.",
     ),
   },
   async ({ page }) => {
@@ -653,26 +694,71 @@ test(
     const email = `${app.uniq("ana")}@dopbase.com`;
     const { user } = await signedIn(app, idp, provider, person("ana", email));
     const root = await app.root();
-    const linked = async () =>
-      (await root.api.get(`/admin/users/${user.id}/identities`, { record: false })).data.length;
+    const count = async (what: "identities" | "sessions") =>
+      (await root.api.get(`/admin/users/${user.id}/${what}`, { record: false })).data.length;
     await openAs(page, root, `/users/${user.id}`);
     const row = page.getByTestId("user-identity");
+    const dialog = page.getByRole("dialog", { name: "Disconnect Acme SSO?" });
     await step("The card and the session name the provider", async () => {
       await expect(row).toHaveCount(1);
       await expect(row).toContainText(["Acme SSO"]);
       await expect(row).toContainText([email]);
       await expect(page.getByTestId("user-session")).toContainText(["Acme SSO"]);
     });
+    await step("Cancel keeps the link", async () => {
+      await row.getByRole("button", { name: "Disconnect Acme SSO" }).click();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(await count("identities")).toBe(1);
+    });
     await step("Disconnect removes the link and leaves the session", async () => {
       await row.getByRole("button", { name: "Disconnect Acme SSO" }).click();
+      await dialog.getByRole("button", { name: "Disconnect" }).click();
       await expect(page.getByText("No connected providers.")).toBeVisible();
-      expect(await linked()).toBe(0);
-      await expect(page.getByTestId("user-session")).toHaveCount(1);
+      expect(await count("identities")).toBe(0);
+      expect(await count("sessions")).toBe(1);
     });
-    await step("Signing in there again links the same account", async () => {
-      const again = await signedIn(app, idp, provider, person("ana", email));
-      expect(again.user.id).toBe(user.id);
-      expect(await linked()).toBe(1);
+  },
+);
+
+test(
+  "disconnecting a link with another email warns that signing in won't bring it back",
+  {
+    tag: ["@console", "@users", "@sso"],
+    annotation: about(
+      "A signed-in user can connect a provider account that has another email. Their page shows a turned-off provider as off and leaves it out of the ways to sign in. The dialog says that signing in there won't open this account again, and that is what happens: the next sign-in makes a new account.",
+    ),
+  },
+  async ({ page }) => {
+    const idp = await newOidc();
+    const provider = await readyProvider(app, idp, { displayName: "Home SSO" });
+    const root = await app.root();
+    const ana = await app.user("ana");
+    const other = `${app.uniq("home")}@dopbase.com`;
+    const started = await ana.api.post(`/auth/sso/${provider}/link`, { redirectUrl: ACCOUNT_PAGE });
+    idp.next(person("ana-at-home", other));
+    await walk(app, await app.newApi("browser"), started.data.url);
+    const turn = (enabled: boolean) =>
+      root.api.must("PATCH", `/admin/sso/providers/${provider}`, { enabled }, { record: false });
+
+    await step("While the provider is off, the page doesn't offer it as a way in", async () => {
+      await turn(false);
+      await openAs(page, root, `/users/${ana.id}`);
+      await expect(page.getByTestId("user-identity")).toContainText([/Home SSO.*Off/s]);
+      await expect(page.getByTestId("user-facts")).toContainText("Password or email code");
+    });
+    await step("The dialog warns about the other email", async () => {
+      await turn(true);
+      await page.reload();
+      await page.getByRole("button", { name: "Disconnect Home SSO" }).click();
+      const dialog = page.getByRole("dialog", { name: "Disconnect Home SSO?" });
+      await expect(dialog).toContainText(`Home SSO has this person as ${other}, not ${ana.email}.`);
+      await dialog.getByRole("button", { name: "Disconnect" }).click();
+      await expect(page.getByText("No connected providers.")).toBeVisible();
+    });
+    await step("Signing in there makes a new account", async () => {
+      const again = await signedIn(app, idp, provider, person("ana-at-home", other));
+      expect(again.user.id).not.toBe(ana.id);
     });
   },
 );

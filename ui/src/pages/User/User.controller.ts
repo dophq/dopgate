@@ -1,7 +1,7 @@
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@pinia/colada";
-import { errorMessage } from "~/services/api";
+import { errorMessage, hasCode } from "~/services/api";
 import {
   deleteUser,
   deleteUserIdentity,
@@ -15,6 +15,7 @@ import {
 } from "~/services/admin.api";
 import type { AdminUser, PersonalToken, SsoIdentity } from "~/services/types";
 import {
+  ssoProvidersQuery,
   userAgentsQuery,
   userIdentitiesQuery,
   userQuery,
@@ -55,6 +56,7 @@ export function useUserController() {
   const userRead = useQuery(() => userQuery(id.value));
   const sessionsRead = useQuery(() => userSessionsQuery(id.value));
   const identitiesRead = useQuery(() => userIdentitiesQuery(id.value));
+  const providersRead = useQuery(ssoProvidersQuery);
   const tokensRead = useQuery(() => userTokensQuery(id.value));
   const agentsRead = useQuery(() => userAgentsQuery(id.value));
 
@@ -102,42 +104,94 @@ export function useUserController() {
       : null,
   );
 
-  // Disconnecting doesn't ask: signing in there again links it back.
-  const disconnecting = ref<string | null>(null);
+  /** Turned-off providers keep their links but refuse sign-ins. */
+  function isOff(identity: SsoIdentity): boolean {
+    return (
+      providersRead.data.value?.providers.some(
+        (item) => item.id === identity.provider.id && !item.enabled,
+      ) ?? false
+    );
+  }
+
+  // Disconnecting asks first: a link made from the user's own account page
+  // can have another email, and signing in there then doesn't find this
+  // account again.
+  const toDisconnect = ref<SsoIdentity | null>(null);
+  const disconnecting = ref(false);
   const disconnectError = ref<string | null>(null);
 
-  async function disconnect(identity: SsoIdentity): Promise<void> {
-    if (disconnecting.value) return;
-    disconnecting.value = identity.id;
+  const disconnectWarning = computed(() => {
+    const identity = toDisconnect.value;
+    if (!identity || !user.value) return "";
+    const name = identity.provider.displayName;
+    const own = user.value.email;
+    let after = `This link has no email, so signing in with ${name} may not open this account again.`;
+    if (identity.email?.toLowerCase() === own.toLowerCase())
+      after = `Signing in with ${name} as ${identity.email} links it again.`;
+    else if (identity.email)
+      after = `${name} has this person as ${identity.email}, not ${own}. Signing in there won't open this account again, and can make a new one.`;
+    return `${after} Open sessions stay signed in.`;
+  });
+
+  function askDisconnect(identity: SsoIdentity): void {
+    disconnectError.value = null;
+    toDisconnect.value = identity;
+  }
+
+  function cancelDisconnect(): void {
+    if (!disconnecting.value) toDisconnect.value = null;
+  }
+
+  async function disconnect(): Promise<void> {
+    const identity = toDisconnect.value;
+    if (!identity || disconnecting.value) return;
+    disconnecting.value = true;
     disconnectError.value = null;
     try {
       await deleteUserIdentity(id.value, identity.id);
-      await invalidate.userIdentitiesChanged(id.value);
     } catch (cause) {
-      disconnectError.value = errorMessage(
-        cause,
-        `Couldn't disconnect ${identity.provider.displayName}.`,
-      );
-    } finally {
-      disconnecting.value = null;
+      // The user or another admin was faster, and the link is gone.
+      if (!hasCode(cause, "SSO_IDENTITY_NOT_FOUND")) {
+        disconnectError.value = errorMessage(
+          cause,
+          `Couldn't disconnect ${identity.provider.displayName}.`,
+        );
+        disconnecting.value = false;
+        return;
+      }
     }
+    await invalidate.userIdentitiesChanged(id.value);
+    toDisconnect.value = null;
+    disconnecting.value = false;
+  }
+
+  /** "Password, email code, or Google", once every way is known. */
+  function signInWays(hasPassword: boolean): string {
+    const own = hasPassword ? ["Password", "email code"] : ["Email code"];
+    const linked = identities.value;
+    if (!linked)
+      return identitiesError.value
+        ? `${own.join(", ")} (couldn't load providers)`
+        : "Loading…";
+    if (linked.length > 0 && providersRead.status.value === "pending")
+      return "Loading…";
+    const names = linked
+      .filter((item) => !isOff(item))
+      .map((item) => item.provider.displayName);
+    return new Intl.ListFormat("en", { type: "disjunction" }).format([
+      ...own,
+      ...names,
+    ]);
   }
 
   const facts = computed<UserFact[]>(() => {
     const shown = user.value;
     if (!shown) return [];
-    const ways = [
-      ...(shown.hasPassword ? ["Password", "email code"] : ["Email code"]),
-      ...(identities.value ?? []).map((item) => item.provider.displayName),
-    ];
     return [
       { label: "User ID", value: shown.id, mono: true, copy: true },
       { label: "Created", value: formatDateTime(shown.createdAt) },
       { label: "Last sign-in", value: formatDateTime(shown.lastSignInAt) },
-      {
-        label: "Signs in with",
-        value: new Intl.ListFormat("en", { type: "disjunction" }).format(ways),
-      },
+      { label: "Signs in with", value: signInWays(shown.hasPassword) },
     ];
   });
 
@@ -405,6 +459,7 @@ export function useUserController() {
       userRead.refetch(),
       sessionsRead.refetch(),
       identitiesRead.refetch(),
+      providersRead.refetch(),
       tokensRead.refetch(),
       agentsRead.refetch(),
     ]);
@@ -421,8 +476,13 @@ export function useUserController() {
     signOutSession,
     identities,
     identitiesError,
+    isOff,
+    toDisconnect,
     disconnecting,
     disconnectError,
+    disconnectWarning,
+    askDisconnect,
+    cancelDisconnect,
     disconnect,
     facts,
     tokens,

@@ -1,4 +1,4 @@
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@pinia/colada";
 import { ApiError, errorMessage } from "~/services/api";
@@ -62,6 +62,8 @@ export function useSsoProviderNewController() {
   >({ issuer: null, clientId: null, clientSecret: null });
   const formError = ref<string | null>(null);
   const busy = ref<"save" | "test" | null>(null);
+  let left = false;
+  onBeforeUnmount(() => (left = true));
 
   function clearErrors(): void {
     errors.issuer = null;
@@ -96,12 +98,14 @@ export function useSsoProviderNewController() {
   /**
    * Saves the provider, then opens its page or a test sign-in. Its page
    * takes this one's place in the history either way, so going back never
-   * lands on a form that would add the provider twice.
+   * lands on a form that would add the provider twice. An admin who has
+   * moved on meanwhile stays where they are.
    */
   async function save(andTest: boolean): Promise<void> {
     const picked = preset.value;
     if (!picked || busy.value || !filled()) return;
     busy.value = andTest ? "test" : "save";
+    const stillHere = () => !left && route.query.provider === picked.id;
     try {
       const provider = await createSsoProvider({
         preset: picked.id,
@@ -115,8 +119,9 @@ export function useSsoProviderNewController() {
         allowedDomains: splitDomains(draft.domains),
       });
       await invalidate.ssoProvidersChanged();
-      await openProvider(provider.id, andTest);
+      if (stillHere()) await openProvider(provider.id, andTest, stillHere);
     } catch (cause) {
+      if (!stillHere()) return;
       const message = errorMessage(cause, "Couldn't save the provider.");
       if (
         asksIssuer.value &&
@@ -130,23 +135,36 @@ export function useSsoProviderNewController() {
     }
   }
 
-  async function openProvider(id: string, andTest: boolean): Promise<void> {
+  async function openProvider(
+    id: string,
+    andTest: boolean,
+    stillHere: () => boolean,
+  ): Promise<void> {
     const page = { name: "sso-provider", params: { id } };
     if (!andTest) {
       await router.replace(page);
       return;
     }
+    let url: string;
     try {
-      const { url } = await startSsoTest(id);
-      await router.replace(page);
-      window.location.assign(url);
+      ({ url } = await startSsoTest(id));
     } catch (cause) {
       // The provider is saved, so its page says why the test didn't start.
-      await router.replace({
-        ...page,
-        state: { testError: errorMessage(cause, "Couldn't start the test.") },
-      });
+      if (stillHere())
+        await router.replace({
+          ...page,
+          state: { testError: errorMessage(cause, "Couldn't start the test.") },
+        });
+      return;
     }
+    if (!stillHere()) return;
+    // It answers with a failure when another navigation got in first.
+    if (await router.replace(page)) return;
+    window.location.assign(url);
+  }
+
+  function change(): void {
+    void router.push({ name: "sso-new" });
   }
 
   function cancel(): void {
@@ -170,6 +188,7 @@ export function useSsoProviderNewController() {
     formError,
     busy,
     save,
+    change,
     cancel,
     reload,
   };
