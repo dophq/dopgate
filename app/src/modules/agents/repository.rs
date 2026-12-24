@@ -261,18 +261,6 @@ pub async fn delete(
     .map(|result| result.rows_affected() > 0)
 }
 
-/// Delete every agent a user owns. Returns how many there were.
-pub async fn delete_all_of_user(
-  executor: impl PgExecutor<'_>,
-  user_id: &str,
-) -> Result<u64, sqlx::Error> {
-  sqlx::query("DELETE FROM agents WHERE owner_user_id = $1")
-    .bind(user_id)
-    .execute(executor)
-    .await
-    .map(|result| result.rows_affected())
-}
-
 /// Note a use, at most once a minute, so a busy agent doesn't write on every
 /// trade.
 pub async fn touch(

@@ -196,6 +196,29 @@ pub async fn delete(
     .map(|result| result.rows_affected() > 0)
 }
 
+/// How many of each [`delete_tokens_and_agents`] deleted.
+#[derive(sqlx::FromRow)]
+pub struct DeletedAccess {
+  pub personal_tokens: i64,
+  pub agents: i64,
+}
+
+/// Delete every personal token of a user and every agent they own.
+pub async fn delete_tokens_and_agents(
+  executor: impl PgExecutor<'_>,
+  user_id: &str,
+) -> Result<DeletedAccess, sqlx::Error> {
+  sqlx::query_as(
+    "WITH tokens AS (DELETE FROM personal_tokens WHERE user_id = $1 RETURNING id), \
+       owned AS (DELETE FROM agents WHERE owner_user_id = $1 RETURNING id) \
+     SELECT (SELECT COUNT(*) FROM tokens) AS personal_tokens, \
+       (SELECT COUNT(*) FROM owned) AS agents",
+  )
+  .bind(user_id)
+  .fetch_one(executor)
+  .await
+}
+
 pub struct ListFilter<'a> {
   pub search: Option<&'a str>,
   /// An exact, already normalized email.

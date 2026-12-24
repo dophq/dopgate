@@ -20,11 +20,9 @@ use crate::{
   models::{Realm, Role, User},
   modules::{
     accounts::repository::{self as accounts, AccountRow},
-    agents::repository as agents,
     audit,
     auth::{self, model::AuthTokens},
     email_templates,
-    personal_tokens::repository as personal_tokens,
     sessions::{self, model::SignInMethod},
     settings,
     users::repository as users,
@@ -337,12 +335,6 @@ pub async fn confirm(
   }
 }
 
-/// What [`remove_unproven_access`] deleted.
-pub struct RemovedAccess {
-  pub personal_tokens: u64,
-  pub agents: u64,
-}
-
 /// Take away what could still open or move a user's account after its
 /// password and sessions are gone: personal tokens, agents, and codes not
 /// used yet, such as one for an email change. For the first time someone
@@ -350,12 +342,9 @@ pub struct RemovedAccess {
 pub async fn remove_unproven_access(
   tx: &mut PgConnection,
   user_id: &str,
-) -> Result<RemovedAccess, HttpError> {
+) -> Result<users::DeletedAccess, HttpError> {
   repository::consume_all(&mut *tx, Realm::App, user_id).await?;
-  Ok(RemovedAccess {
-    personal_tokens: personal_tokens::delete_all(&mut *tx, user_id).await?,
-    agents: agents::delete_all_of_user(&mut *tx, user_id).await?,
-  })
+  Ok(users::delete_tokens_and_agents(tx, user_id).await?)
 }
 
 /// A member account for a first sign-in by code, when settings allow it.
