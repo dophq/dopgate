@@ -6,26 +6,32 @@ const app = useServer();
 const PAGES = [
   { link: "Users", path: "/users", heading: "Users" },
   { link: "Agents", path: "/agents", heading: "Agents" },
-  { link: "Templates", path: "/templates", heading: "Email templates" },
   { link: "Admins", path: "/admins", heading: "Admins" },
-  { link: "Settings", path: "/settings", heading: "Settings" },
+  { link: "Email templates", path: "/templates", heading: "Email templates" },
   { link: "Signing keys", path: "/keys", heading: "Signing keys" },
+  { link: "Settings", path: "/settings", heading: "Settings" },
   { link: "Audit log", path: "/audit", heading: "Audit log" },
 ] as const;
+
+const GROUPS = {
+  Accounts: ["Users", "Agents", "Admins"],
+  Authentication: ["Email templates", "Signing keys"],
+  Instance: ["Settings", "Audit log"],
+};
 
 test(
   "every sidebar link opens its page and is marked as the current one",
   {
     tag: ["@console", "@smoke"],
     annotation: about(
-      "The sidebar groups seven pages under People, Email and Instance. Each link opens its page, and only that link is marked as the current page.",
+      "The sidebar groups the pages under Accounts, Authentication and Instance, with Admins next to Users and Agents. Each link opens its page, and only that link is marked as the current page.",
     ),
   },
   async ({ page }) => {
     await openAs(page, await app.root(), "/users");
-    await step("The sidebar shows its three groups", async () => {
-      for (const group of ["People", "Email", "Instance"]) {
-        await expect(page.getByRole("region", { name: group })).toBeVisible();
+    await step("The sidebar shows its three groups, each with its pages", async () => {
+      for (const [group, links] of Object.entries(GROUPS)) {
+        await expect(page.getByRole("region", { name: group }).getByRole("link")).toHaveText(links);
       }
       await expect(page.getByText("Admin Console").first()).toBeVisible();
     });

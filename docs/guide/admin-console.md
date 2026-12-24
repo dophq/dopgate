@@ -15,7 +15,7 @@ The sign-in page is at `/sign-in` and accepts a password or an emailed code. Aft
 
 ## Pages
 
-The sidebar groups the pages under **People** (Users, Agents), **Email** (Templates), and **Instance** (Admins, Settings, Signing keys, Audit log). Your own **Account** page and **Sign out** are in the account menu.
+The sidebar groups the pages under **Accounts** (Users, Agents, Admins), **Authentication** (Email templates, Signing keys), and **Instance** (Settings, Audit log). Your own **Account** page and **Sign out** are in the account menu.
 
 | Page | Path | What you do there |
 | --- | --- | --- |

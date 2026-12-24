@@ -53,16 +53,14 @@ const {
 
     <aside
       class="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r border-line-soft bg-panel lg:flex">
-      <div class="flex items-center gap-2.5 px-4 pb-3 pt-4">
-        <span class="flex h-8 w-8 shrink-0 items-center justify-center">
-          <DopgateIcon class="h-7.5 w-7.5" />
-        </span>
+      <div class="flex items-center gap-2.5 px-5.5 pb-4 pt-5">
+        <DopgateIcon class="h-7.5 w-7.5 shrink-0" />
         <div class="min-w-0">
           <p
             class="font-brand text-[17px] font-semibold leading-5 tracking-[-0.02em] text-ink-strong">
             Dopgate
           </p>
-          <p class="truncate font-mono text-sm leading-5.5 text-ink-faint">
+          <p class="truncate text-sm leading-5.5 text-ink-muted">
             Admin Console
           </p>
         </div>
