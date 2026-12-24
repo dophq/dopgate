@@ -17,13 +17,29 @@ Single sign-on sits next to password and emailed-code sign-in, which stay on. Ad
 
 ## Add a provider
 
-Every provider is registered with the same callback URL:
+Root and admins add providers in the [console](/guide/admin-console), under **Authentication**, **Single sign-on**.
 
-```text
-https://auth.example.com/api/v1/auth/sso/callback
-```
+1. Pick the provider. The page lists what to create in its own console.
+2. Create an OAuth client there, with the callback URL the page shows. Every provider uses the same one:
 
-Create an OAuth client at the provider with that URL, then add it to Dopgate. Root and admins can do this through the API with their console token, and your backend can do it with the service key. The console has no page for providers yet.
+   ```text
+   https://auth.example.com/api/v1/auth/sso/callback
+   ```
+
+3. Paste the client ID and client secret, and the issuer URL if the page asks for it. Dopgate encrypts the secret and never shows it again.
+4. Check who can sign in. You can limit the provider to some email domains, change its button label, and choose whether a first sign-in creates an account.
+5. Choose **Save and test sign-in**. You sign in at the provider once and come back to the console, which says if it worked. The test makes no account and no link.
+6. Choose **Turn on**. Until then, your users can't use the provider.
+
+A provider turns on only after a test has passed. **Save without testing** keeps it off for later.
+
+Changing the issuer, client ID or client secret turns the provider off until a new test passes. A new issuer also removes the provider's links, because they belong to other people. A new label, sign-up switch or domain list changes nothing else. The console asks before it saves a change that turns a provider off or removes links.
+
+If `DOPGATE_SERVICE_KEY` is replaced or removed, the saved secrets can't be read and sign-ins through the providers stop. The provider's page then asks for the client secret again.
+
+### Add one through the API
+
+Your backend can add and change providers with the service key. Root and admins can do the same with their console token.
 
 ```bash
 curl -X POST https://auth.example.com/api/v1/admin/sso/providers \
@@ -49,14 +65,14 @@ curl -X POST https://auth.example.com/api/v1/admin/sso/providers \
 | `allowSignup` | Create an account for someone who has none yet. On by default, and independent of `signup.enabled`. |
 | `allowedDomains` | Only let in emails on these domains, checked on every sign-in. Empty allows any. Domains match exactly, so `dopgate.com` doesn't let in `eu.dopgate.com`. |
 
-A new provider starts off, and turns on only after a test sign-in passes. The service key can't run the test, so start it with the access token of root or an admin:
+The new provider is off. The service key can't run the test sign-in, so start it with the access token of root or an admin:
 
 ```bash
 curl -X POST https://auth.example.com/api/v1/admin/sso/providers/sso_01JD…/test \
   -H "authorization: Bearer $ADMIN_TOKEN"
 ```
 
-Open the `url` it answers in a browser and sign in at the provider. The browser comes back to the console at `/sso/{id}`, with `?tested=1` when the test passed or `?error=` when it didn't. There is no page at that address yet, so the console says it can't find it. `testedAt` and `testedEmail` on `GET /api/v1/admin/sso/providers/{id}` show the result too. The test makes no account and no link. Then turn the provider on:
+Open the `url` it answers in a browser and sign in at the provider. The browser comes back to the provider's page in the console, which shows the result. `testedAt` and `testedEmail` on `GET /api/v1/admin/sso/providers/{id}` show it too. Then turn the provider on:
 
 ```bash
 curl -X PATCH https://auth.example.com/api/v1/admin/sso/providers/sso_01JD… \
@@ -64,8 +80,6 @@ curl -X PATCH https://auth.example.com/api/v1/admin/sso/providers/sso_01JD… \
   -H 'content-type: application/json' \
   -d '{"enabled": true}'
 ```
-
-Changing the issuer, client ID or client secret turns the provider off again until a new test passes. A new issuer also removes the provider's links, because they belong to other people. A new label, sign-up switch or domain list changes nothing else.
 
 ### GitHub
 
