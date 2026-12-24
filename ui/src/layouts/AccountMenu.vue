@@ -85,16 +85,15 @@ const itemClass =
       aria-label="Account menu"
       data-testid="account-menu-button"
       @click="open = !open">
-      <span class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+      <span class="flex min-w-0 flex-1 flex-col">
         <span
-          class="w-full truncate font-mono text-sm leading-[22px] text-ink"
+          class="truncate text-sm font-medium leading-5 text-ink"
           :title="email">
           {{ email }}
         </span>
-        <span
-          class="rounded-control bg-raised px-2 py-px text-sm font-medium leading-5 text-ink">
-          {{ roleName }}
-        </span>
+        <span class="text-sm leading-[22px] text-ink-muted">{{
+          roleName
+        }}</span>
       </span>
       <ChevronDownIcon
         class="h-4 w-4 shrink-0 text-ink-muted transition-transform"

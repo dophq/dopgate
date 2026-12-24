@@ -35,6 +35,10 @@ read the three breaking changes below.
 - **Breaking:** `DOPGATE_SMTP_URL` replaces `DOPGATE_SMTP_HOST`, `PORT`,
   `SECURITY`, `USERNAME` and `PASSWORD`, which are ignored. See
   [Coming from 0.1.0](docs/self-hosting/smtp.md#coming-from-010).
+- The console sidebar groups its pages under **Accounts**, **Authentication**
+  and **Instance**. Admins moved next to Users and Agents.
+- User and agent IDs in the console stay on one line that you can slide
+  sideways, with a copy button.
 
 ### Fixed
 

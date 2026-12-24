@@ -28,8 +28,8 @@ describe("useDashboardLayoutController", () => {
     expect(c.roleName.value).toBe("Admin");
     expect(c.activePage.value).toBe("users");
     expect(c.sections.map((s) => s.label)).toEqual([
-      "People",
-      "Email",
+      "Accounts",
+      "Authentication",
       "Instance",
     ]);
   });
