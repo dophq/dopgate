@@ -5,7 +5,7 @@ import { errorMessage } from "~/services/api";
 import type { SsoProvider } from "~/services/types";
 import { ssoPresetsQuery, ssoProvidersQuery } from "~/queries/admin";
 import { formatDate } from "~/utils/format";
-import { ssoState, type SsoState } from "~/utils/sso";
+import { canAddProviders, ssoState, type SsoState } from "~/utils/sso";
 import { ssoGuide } from "~/utils/ssoGuides";
 
 export interface ProviderRow {
@@ -30,7 +30,7 @@ export function useSsoProvidersController() {
 
   const loadError = computed(() => {
     for (const read of [providersRead, presetsRead]) {
-      if (read.error.value && !read.isLoading.value)
+      if (read.error.value && !read.isLoading.value && !read.data.value)
         return errorMessage(read.error.value, "Couldn't load the providers.");
     }
     return null;
@@ -49,13 +49,7 @@ export function useSsoProvidersController() {
     }),
   );
 
-  /** False while the server can't save a secret or run a test. */
-  const ready = computed(
-    () =>
-      list.value !== null &&
-      list.value.canStoreSecrets &&
-      list.value.publicUrlSecure,
-  );
+  const ready = computed(() => canAddProviders(list.value));
 
   function open(row: ProviderRow): void {
     void router.push({ name: "sso-provider", params: { id: row.provider.id } });

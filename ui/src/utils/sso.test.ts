@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  canAddProviders,
   issuerChanged,
+  issuerProblem,
   outsideDomains,
   splitDomains,
   ssoStartUrl,
@@ -94,5 +96,36 @@ describe("issuerChanged", () => {
     ["https://id.acme.com/a", "https://id.acme.com/b", true],
   ])("from %s to %j is %s", (saved, typed, changed) => {
     expect(issuerChanged(saved, typed)).toBe(changed);
+  });
+});
+
+describe("issuerProblem", () => {
+  it.each([
+    "https://id.acme.com/realms/main",
+    " https://id.acme.com/ ",
+    "http://127.0.0.1:8080/realms/main",
+  ])("takes %j", (typed) => {
+    expect(issuerProblem(typed)).toBeNull();
+  });
+
+  it.each([
+    "id.acme.com",
+    "http://id.acme.com",
+    "https://id.acme.com/?realm=main",
+    "https://id.acme.com/#main",
+  ])("refuses %j", (typed) => {
+    expect(issuerProblem(typed)).toContain("Enter an https:// address");
+  });
+});
+
+describe("canAddProviders", () => {
+  const server = { canStoreSecrets: true, publicUrlSecure: true };
+  it.each([
+    [null, false],
+    [{ ...server, canStoreSecrets: false }, false],
+    [{ ...server, publicUrlSecure: false }, false],
+    [server, true],
+  ])("with %j is %s", (state, can) => {
+    expect(canAddProviders(state)).toBe(can);
   });
 });

@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@pinia/colada";
-import { ApiError, errorMessage, hasCode } from "~/services/api";
+import { errorMessage, hasCode } from "~/services/api";
 import {
   deleteSsoProvider,
   startSsoTest,
@@ -14,6 +14,7 @@ import { useInvalidate } from "~/queries/invalidate";
 import { formatDateTime, formatRelativeTime } from "~/utils/format";
 import {
   issuerChanged,
+  issuerProblem,
   outsideDomains,
   splitDomains,
   ssoStartUrl,
@@ -58,7 +59,7 @@ export function useSsoProviderController() {
     () => list.value?.providers.find((item) => item.id === id.value) ?? null,
   );
   const loadError = computed(() =>
-    providersRead.error.value && !providersRead.isLoading.value
+    providersRead.error.value && !providersRead.isLoading.value && !list.value
       ? errorMessage(providersRead.error.value, "Couldn't load this provider.")
       : null,
   );
@@ -226,8 +227,8 @@ export function useSsoProviderController() {
     return null;
   });
 
-  /** Shows why an action failed. A removed provider reloads as missing. */
-  async function fail(cause: unknown, fallback: string): Promise<string> {
+  /** What to say about a failure. A removed provider reloads as missing. */
+  async function explain(cause: unknown, fallback: string): Promise<string> {
     if (hasCode(cause, "SSO_PROVIDER_NOT_FOUND"))
       await invalidate.ssoProvidersChanged();
     return errorMessage(cause, fallback);
@@ -243,7 +244,7 @@ export function useSsoProviderController() {
       window.location.assign(url);
       // Stays busy: the browser is on its way to the provider.
     } catch (cause) {
-      error.value = await fail(cause, "Couldn't start the test.");
+      error.value = await explain(cause, "Couldn't start the test.");
       busy.value = null;
     }
   }
@@ -291,7 +292,7 @@ export function useSsoProviderController() {
       await invalidate.ssoProviderChanged(next);
       saved.value = "access";
     } catch (cause) {
-      accessError.value = await fail(cause, "Couldn't save the changes.");
+      accessError.value = await explain(cause, "Couldn't save the changes.");
     } finally {
       busy.value = null;
     }
@@ -322,8 +323,8 @@ export function useSsoProviderController() {
   async function saveConnection(): Promise<void> {
     if (busy.value || !connectionDirty.value) return;
     clearConnectionErrors();
-    if (asksIssuer.value && !issuer.value.trim())
-      issuerError.value = "Enter the issuer URL.";
+    if (connectionChanges.value.issuer !== undefined)
+      issuerError.value = issuerProblem(issuer.value);
     if (!clientId.value.trim()) clientIdError.value = "Enter the client ID.";
     if (issuerError.value || clientIdError.value) return;
     if (provider.value?.enabled || disconnects.value > 0) {
@@ -348,9 +349,8 @@ export function useSsoProviderController() {
       await invalidate.ssoProviderChanged(next);
       saved.value = "connection";
     } catch (cause) {
-      const message = await fail(cause, "Couldn't save the changes.");
-      if (cause instanceof ApiError && cause.hasCode("SSO_DISCOVERY_FAILED"))
-        issuerError.value = message;
+      const message = await explain(cause, "Couldn't save the changes.");
+      if (hasCode(cause, "SSO_DISCOVERY_FAILED")) issuerError.value = message;
       else connectionError.value = message;
     }
   }
@@ -454,7 +454,7 @@ export function useSsoProviderController() {
       }
       confirming.value = null;
     } catch (cause) {
-      const message = await fail(cause, "That didn't work. Try again.");
+      const message = await explain(cause, "That didn't work. Try again.");
       // The page says that the provider is gone.
       if (hasCode(cause, "SSO_PROVIDER_NOT_FOUND")) confirming.value = null;
       else confirmError.value = message;

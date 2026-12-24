@@ -5,10 +5,11 @@ import FactList from "~/components/app/FactList.vue";
 import PageHeader from "~/components/app/PageHeader.vue";
 import SaveFooter from "~/components/app/SaveFooter.vue";
 import SectionCard from "~/components/app/SectionCard.vue";
+import SsoAccessFields from "~/components/app/SsoAccessFields.vue";
 import SsoProviderLogo from "~/components/app/SsoProviderLogo.vue";
 import SsoReadiness from "~/components/app/SsoReadiness.vue";
+import SsoTurnOnButtons from "~/components/app/SsoTurnOnButtons.vue";
 import StepMark from "~/components/app/StepMark.vue";
-import SwitchRow from "~/components/app/SwitchRow.vue";
 import {
   DgAlert,
   DgButton,
@@ -221,7 +222,14 @@ const testLabel = computed(() =>
 
         <div
           class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
-          <div class="flex min-w-0 flex-col gap-5">
+          <!-- First in the page so it sits above the cards below 1024px. -->
+          <FactList
+            :facts="facts"
+            class="lg:col-start-2 lg:row-start-1"
+            data-testid="provider-facts" />
+
+          <div
+            class="flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-start-1">
             <!-- On -->
             <template v-if="state === 'on'">
               <section
@@ -284,20 +292,11 @@ const testLabel = computed(() =>
                     <template v-if="testerShutOut">{{ shutOutNote }}</template>
                   </p>
                 </div>
-                <DgButton
-                  variant="ghost"
+                <SsoTurnOnButtons
+                  :busy="busy"
                   :disabled="busy !== null || blocked !== null"
-                  :loading="busy === 'test'"
-                  @click="test">
-                  Test again
-                </DgButton>
-                <DgButton
-                  variant="primary"
-                  :disabled="busy !== null || blocked !== null"
-                  :loading="busy === 'enable'"
-                  @click="turnOn">
-                  Turn on
-                </DgButton>
+                  @test="test"
+                  @turn-on="turnOn" />
               </div>
               <p v-if="blocked" class="text-sm text-ink-muted">{{ blocked }}</p>
             </section>
@@ -341,22 +340,11 @@ const testLabel = computed(() =>
                     }}
                     <template v-if="testerShutOut">{{ shutOutNote }}</template>
                   </p>
-                  <div class="flex flex-col-reverse gap-2 sm:flex-row">
-                    <DgButton
-                      variant="ghost"
-                      :disabled="busy !== null || blocked !== null"
-                      :loading="busy === 'test'"
-                      @click="test">
-                      Test again
-                    </DgButton>
-                    <DgButton
-                      variant="primary"
-                      :disabled="busy !== null || blocked !== null"
-                      :loading="busy === 'enable'"
-                      @click="turnOn">
-                      Turn on
-                    </DgButton>
-                  </div>
+                  <SsoTurnOnButtons
+                    :busy="busy"
+                    :disabled="busy !== null || blocked !== null"
+                    @test="test"
+                    @turn-on="turnOn" />
                 </template>
                 <template v-else>
                   <p class="min-w-0 flex-1 text-sm text-ink-muted">
@@ -389,25 +377,12 @@ const testLabel = computed(() =>
               title="Who can sign in"
               as="form"
               @submit.prevent="saveAccess">
-              <div
-                class="grid gap-x-4 gap-y-3 border-t border-line-soft py-[18px] @lg:grid-cols-2">
-                <DgInput
-                  v-model="domains"
-                  label="Allowed domains"
-                  autocomplete="off"
-                  placeholder="acme.com, acme.dev"
-                  :hint="`Empty lets in ${guide.anyone}.`" />
-                <DgInput
-                  v-model="displayName"
-                  label="Button label"
-                  autocomplete="off"
-                  :placeholder="preset.buttonLabel"
-                  hint="The name your app shows on the button." />
-              </div>
-              <SwitchRow
-                v-model="allowSignup"
-                title="Create new accounts"
-                description="When someone without an account signs in for the first time." />
+              <SsoAccessFields
+                v-model:domains="domains"
+                v-model:display-name="displayName"
+                v-model:allow-signup="allowSignup"
+                :anyone="guide.anyone"
+                :button-label="preset.buttonLabel" />
               <DgAlert v-if="accessError" class="mb-4">{{
                 accessError
               }}</DgAlert>
@@ -464,8 +439,6 @@ const testLabel = computed(() =>
               </template>
             </SectionCard>
           </div>
-
-          <FactList :facts="facts" data-testid="provider-facts" />
         </div>
       </template>
     </div>

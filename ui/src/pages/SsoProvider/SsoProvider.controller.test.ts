@@ -284,6 +284,15 @@ describe("saving changes", () => {
     expect(c.connectionDirty.value).toBe(false);
   });
 
+  it("shows a badly formed issuer on its field without asking", async () => {
+    const c = await mountWith();
+    c.issuer.value = "id.acme.com";
+    await c.saveConnection();
+    expect(c.issuerError.value).toContain("Enter an https:// address");
+    expect(c.confirming.value).toBeNull();
+    expect(adminApi.updateSsoProvider).not.toHaveBeenCalled();
+  });
+
   it("shows a taken client ID above the buttons", async () => {
     vi.mocked(adminApi.updateSsoProvider).mockRejectedValue(
       apiError(409, "SSO_PROVIDER_TAKEN", "Another provider uses these."),
@@ -356,6 +365,13 @@ describe("turning off and removing", () => {
     await settle();
     expect(c.missing.value).toBe(true);
   });
+});
+
+it("keeps the page when reading the provider again fails", async () => {
+  const c = await mountWith();
+  vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
+  await c.reload();
+  expect(c.loadError.value).toBeNull();
 });
 
 it("says why nothing loads, and shows the provider after Try again", async () => {

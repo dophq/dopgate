@@ -1,4 +1,4 @@
-import type { SsoProvider } from "~/services/types";
+import type { SsoProvider, SsoProviderList } from "~/services/types";
 import type { SsoGuide } from "./ssoGuides";
 
 /** Off providers split in two: ready to turn on, or waiting for a test. */
@@ -9,6 +9,13 @@ export function ssoState(
 ): SsoState {
   if (provider.enabled) return "on";
   return provider.testedAt ? "off" : "untested";
+}
+
+/** False while the server can't save a secret or run a test. */
+export function canAddProviders(
+  server: Pick<SsoProviderList, "canStoreSecrets" | "publicUrlSecure"> | null,
+): boolean {
+  return server !== null && server.canStoreSecrets && server.publicUrlSecure;
 }
 
 /** `acme.com, @acme.dev` as the server stores it: lowercase, no `@`. */
@@ -100,4 +107,25 @@ export function outsideDomains(
 export function issuerChanged(saved: string, typed: string): boolean {
   const bare = (url: string) => url.trim().replace(/\/$/, "");
   return bare(saved) !== bare(typed);
+}
+
+const ISSUER_FORMAT =
+  "Enter an https:// address without a query, such as https://id.example.com.";
+
+/**
+ * What is wrong with a typed issuer URL, or null. The same rule as the
+ * server's, which takes plain HTTP only from this machine.
+ */
+export function issuerProblem(typed: string): string | null {
+  if (!typed.trim()) return "Enter the issuer URL.";
+  let url: URL;
+  try {
+    url = new URL(typed.trim());
+  } catch {
+    return ISSUER_FORMAT;
+  }
+  const local = /^(localhost|127\.[\d.]+|\[::1\])$/.test(url.hostname);
+  const secure =
+    url.protocol === "https:" || (url.protocol === "http:" && local);
+  return secure && !url.search && !url.hash ? null : ISSUER_FORMAT;
 }
