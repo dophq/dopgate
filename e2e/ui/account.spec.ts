@@ -50,6 +50,7 @@ test(
     await step("Emptying the field and saving removes the name", async () => {
       await page.getByLabel("Display name").fill("");
       await save.click();
+      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
       await expect(save).toBeDisabled();
       const me = await sam.api.get("/console/me", { record: false });
       expect(me.data.displayName).toBeNull();
