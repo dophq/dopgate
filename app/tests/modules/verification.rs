@@ -301,6 +301,75 @@ async fn a_later_sign_in_by_code_keeps_the_password_and_tokens() {
   }
 }
 
+/// The stranger's request can be past its password or session check when the
+/// owner takes the account back. It must not go through after that.
+#[tokio::test]
+async fn a_request_let_in_before_the_account_was_taken_back_is_refused() {
+  let (app, smtp, root) = app_with_mail().await;
+  allow_unverified(&app, &root).await;
+  let pool = app.state.db.pool();
+  for (path, body) in [
+    (
+      "/api/v1/auth/login",
+      json!({ "email": "ada@example.com", "password": PASSWORD }),
+    ),
+    (
+      "/api/v1/auth/password/change",
+      json!({ "currentPassword": PASSWORD, "newPassword": "the stranger's next one" }),
+    ),
+    (
+      "/api/v1/auth/email/change",
+      json!({ "newEmail": "stranger@example.com", "password": PASSWORD }),
+    ),
+    ("/api/v1/auth/personal-tokens", json!({ "name": "script" })),
+    ("/api/v1/auth/agents", json!({ "name": "bot" })),
+  ] {
+    sqlx::query("DELETE FROM users")
+      .execute(pool)
+      .await
+      .unwrap();
+    let stranger = sign_up(&app, "ada@example.com").await["tokens"]["accessToken"]
+      .as_str()
+      .unwrap()
+      .to_owned();
+
+    // What the owner's first sign-in by code does, stopped before its commit.
+    let mut owner = pool.begin().await.unwrap();
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+      .fetch_one(&mut *owner)
+      .await
+      .unwrap();
+    for change in [
+      "SELECT 1 FROM users FOR UPDATE",
+      "UPDATE users SET password_hash = NULL",
+      "UPDATE sessions SET revoked_at = now()",
+    ] {
+      sqlx::query(change).execute(&mut *owner).await.unwrap();
+    }
+    let request = app.request_with(Method::POST, path, Some(body), Some(&stranger));
+    let owner_commits = async {
+      // Until the request waits for the owner's lock.
+      for _ in 0..500 {
+        let waiting: bool = sqlx::query_scalar(
+          "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+        )
+        .bind(pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting {
+          break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+      }
+      owner.commit().await.unwrap();
+    };
+    let ((status, reply), ()) = tokio::join!(request, owner_commits);
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}: {reply}");
+  }
+  assert!(smtp.messages_to("stranger@example.com").is_empty());
+}
+
 async fn sign_up(
   app: &TestApp,
   email: &str,

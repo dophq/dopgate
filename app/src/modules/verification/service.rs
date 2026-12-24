@@ -22,7 +22,7 @@ use crate::{
     accounts::repository::{self as accounts, AccountRow},
     agents::repository as agents,
     audit,
-    auth::model::AuthTokens,
+    auth::{self, model::AuthTokens},
     email_templates,
     personal_tokens::repository as personal_tokens,
     sessions::{self, model::SignInMethod},
@@ -40,8 +40,9 @@ pub struct CodeTarget<'a> {
   pub email: &'a str,
   pub account_id: Option<&'a str>,
   pub display_name: Option<&'a str>,
-  /// For email changes: the account's current address, for the message.
-  pub current_email: Option<&'a str>,
+  /// For email changes: the account that moves, as it was when its password
+  /// was checked.
+  pub moving: Option<&'a AccountRow>,
 }
 
 /// The per-email limits on sending codes: a short wait between codes of the
@@ -106,10 +107,16 @@ pub async fn issue(
     },
   )
   .await?;
+  // After the code's row, which confirming locks before the account too.
+  if let Some(account) = target.moving
+    && !accounts::lock_if_same_password(&mut tx, realm, account).await?
+  {
+    return Err(auth::service::wrong_current_password());
+  }
   tx.commit().await?;
   let mut values = email_templates::service::base_values(
     state,
-    target.current_email.unwrap_or(target.email),
+    target.moving.map_or(target.email, |account| &account.email),
     target.display_name,
   )
   .await?;
@@ -225,7 +232,7 @@ pub async fn send(
             email: &email,
             account_id: None,
             display_name: None,
-            current_email: None,
+            moving: None,
           },
         )
         .await?;
@@ -241,7 +248,7 @@ pub fn target_for(account: &AccountRow) -> CodeTarget<'_> {
     email: &account.email,
     account_id: Some(&account.id),
     display_name: account.display_name.as_deref(),
-    current_email: None,
+    moving: None,
   }
 }
 

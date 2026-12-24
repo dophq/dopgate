@@ -270,7 +270,7 @@ pub async fn send_password_reset(
       email: &target.email,
       account_id: Some(&target.id),
       display_name: target.display_name.as_deref(),
-      current_email: None,
+      moving: None,
     },
   )
   .await?;

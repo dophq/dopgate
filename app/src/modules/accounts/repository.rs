@@ -110,6 +110,25 @@ pub async fn find_by_email_for_update(
   .await
 }
 
+/// Lock the account, if its password is still the one in `checked`. A reset
+/// or a first sign-in by code can take that password away between the check
+/// and what the check was for. Returns whether it is locked.
+pub async fn lock_if_same_password(
+  connection: &mut PgConnection,
+  realm: Realm,
+  checked: &AccountRow,
+) -> Result<bool, sqlx::Error> {
+  sqlx::query(&format!(
+    "SELECT 1 FROM {} WHERE id = $1 AND password_hash IS NOT DISTINCT FROM $2 FOR UPDATE",
+    realm.accounts()
+  ))
+  .bind(&checked.id)
+  .bind(&checked.password_hash)
+  .fetch_optional(connection)
+  .await
+  .map(|row| row.is_some())
+}
+
 pub async fn mark_verified(
   executor: impl PgExecutor<'_>,
   realm: Realm,

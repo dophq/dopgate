@@ -71,13 +71,7 @@ pub async fn create_own(
   Json(request): Json<CreateAgentRequest>,
 ) -> Result<HttpResponse<AgentWithToken>, AgentsError> {
   Ok(HttpResponse::created(
-    service::create(
-      &state,
-      &user.identity(),
-      Owner::User(&user.user_id),
-      request,
-    )
-    .await?,
+    service::create(&state, &user.identity(), Owner::User(&user), request).await?,
     "AGENT_CREATED",
   ))
 }
