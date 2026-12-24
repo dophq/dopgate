@@ -20,7 +20,7 @@ The sidebar groups the pages under **Accounts** (Users, Agents, Admins), **Authe
 | Page | Path | What you do there |
 | --- | --- | --- |
 | Users | `/users` | Search your app's users by email or name, filter by status, and create users. |
-| User | `/users/{id}` | Edit the display name, public metadata, and private metadata, and read the user metadata. See and end sessions, see and revoke the user's personal tokens, and see the agents they own. Mark the email verified, send a password reset code, and turn off, turn on, or delete the account. |
+| User | `/users/{id}` | Edit the display name, public metadata, and private metadata, and read the user metadata. See and disconnect the providers they sign in with. See and end sessions, see and revoke the user's personal tokens, and see the agents they own. Mark the email verified, send a password reset code, and turn off, turn on, or delete the account. |
 | Agents | `/agents` | Every agent and its owner, with search and a status filter. Create an agent you own, with its capabilities; its token shows once. |
 | Agent | `/agents/{id}` | The agent's owner, token, and capabilities. The owner edits it and regenerates the token; any admin turns it off, back on, or deletes it. |
 | Admins | `/admins` | See root and every admin. Root adds admins and turns them off, back on, or removes them. |

@@ -18,7 +18,7 @@ database and read the three breaking changes below.
   Microsoft, Okta and any OpenID Connect provider. Set them up on the console's
   [Single sign-on](docs/guide/single-sign-on.md) page.
 - Users list, connect and disconnect their providers under
-  `/api/v1/auth/sso/identities`, and admins under
+  `/api/v1/auth/sso/identities`, and admins on the user's page or under
   `/api/v1/admin/users/{id}/identities`.
 - `GET /api/v1/auth/methods` lists the providers as `sso`, and sessions show
   `method: "sso"` with the provider's name as `provider`.

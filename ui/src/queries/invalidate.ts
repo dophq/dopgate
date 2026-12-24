@@ -36,6 +36,9 @@ export function useInvalidate() {
     },
     agentsChanged: () => refresh(keys.agents.root),
     userTokensChanged: (userId: string) => refresh(keys.users.tokens(userId)),
+    /** The provider's page counts its linked accounts. */
+    userIdentitiesChanged: (userId: string) =>
+      refresh(keys.users.identities(userId), keys.sso.providers),
     adminsChanged: () => refresh(keys.admins),
     templatesChanged: () => refresh(keys.templates.root),
     /** A provider changed: put the server's copy in the list. */
