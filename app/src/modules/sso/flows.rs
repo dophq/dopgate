@@ -559,7 +559,11 @@ async fn finish_test(
   let actor_type = actor_type_of(pool, Realm::Console, admin_id).await?;
   let mut tx = pool.begin().await?;
   repository::mark_tested(&mut tx, &row.id, &email).await?;
-  repository::delete_flow(&mut *tx, &flow.id).await?;
+  // Gone when the credentials changed during the test: what passed isn't
+  // what is saved now.
+  if !repository::delete_flow(&mut *tx, &flow.id).await? {
+    return Err(Failure::new("expired").email(Some(&email)));
+  }
   audit::service::record(
     &mut tx,
     audit::service::Event::account(
@@ -664,7 +668,9 @@ async fn finish_link(
       .await?;
     }
   }
-  repository::delete_flow(&mut *tx, &flow.id).await?;
+  if !repository::delete_flow(&mut *tx, &flow.id).await? {
+    return Err(Failure::new("expired").email(Some(&user.email)));
+  }
   tx.commit().await?;
   let redirect = flow.redirect_url.as_deref().unwrap_or_default();
   Ok(Landing::Redirect {
@@ -682,7 +688,7 @@ async fn finish_login(
   let mut tx = state.db.pool().begin().await?;
   let resolved = accounts::resolve(&mut tx, row, who).await?;
   let handoff = token::generate(SSO_HANDOFF_PREFIX).map_err(|_| Failure::new("failed"))?;
-  repository::set_handoff(
+  let kept = repository::set_handoff(
     &mut tx,
     &flow.id,
     &token::hash(&handoff),
@@ -691,6 +697,9 @@ async fn finish_login(
     SSO_HANDOFF_SECONDS,
   )
   .await?;
+  if !kept {
+    return Err(Failure::new("expired").email(who.email.as_deref()));
+  }
   tx.commit().await?;
   let redirect = flow.redirect_url.as_deref().unwrap_or_default();
   Ok(Landing::Redirect {
@@ -699,48 +708,64 @@ async fn finish_login(
   })
 }
 
-/// `POST /auth/sso/exchange`: trade a handoff code for tokens. The code is
-/// spent first, so a wrong verifier burns it.
+/// The verifier must match the challenge the sign-in started with. One sent
+/// for a code that started without a challenge is refused too: that code
+/// came from a sign-in this app didn't start.
+fn verifier_matches(
+  challenge: Option<&str>,
+  verifier: Option<&str>,
+) -> bool {
+  match (challenge, verifier) {
+    (None, None) => true,
+    (Some(challenge), Some(verifier)) => {
+      let computed = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+      token::constant_time_eq(&computed, challenge)
+    }
+    _ => false,
+  }
+}
+
+/// `POST /auth/sso/exchange`: trade a handoff code for tokens. A refusal
+/// spends the code too, so a wrong verifier burns it.
 pub async fn exchange(
   state: &AppState,
   request: ExchangeRequest,
   user_agent: Option<&str>,
 ) -> Result<SsoSignIn, HttpError> {
   limits::per_address(state).await?;
-  let pool = state.db.pool();
-  let handoff = repository::take_handoff(pool, &token::hash(request.handoff_code.trim()))
+  let handoff_hash = token::hash(request.handoff_code.trim());
+  let mut tx = state.db.pool().begin().await?;
+  let (user_id, provider_id) = repository::find_handoff(&mut *tx, &handoff_hash)
     .await?
     .ok_or_else(handoff_invalid)?;
-  // A verifier must match the challenge the sign-in started with. One sent
-  // for a code that started without a challenge is refused too: that code
-  // came from a sign-in this app didn't start.
-  match (
+  // The code is spent under the account's lock. Taking an account back
+  // deletes its codes under the same lock, so a stranger's code can't be
+  // traded once the owner is in. The provider is locked before the code
+  // because an admin's change to it takes them in that order.
+  let account = account_rows::find_by_id_for_update(&mut tx, Realm::App, &user_id)
+    .await?
+    .ok_or_else(handoff_invalid)?;
+  let provider = repository::find_provider_for_share(&mut tx, &provider_id)
+    .await?
+    .ok_or_else(handoff_invalid)?;
+  let handoff = repository::take_handoff(&mut *tx, &handoff_hash)
+    .await?
+    .ok_or_else(handoff_invalid)?;
+  if !verifier_matches(
     handoff.challenge.as_deref(),
     request.code_verifier.as_deref(),
   ) {
-    (None, None) => {}
-    (Some(challenge), Some(verifier)) => {
-      let computed = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-      if !token::constant_time_eq(&computed, challenge) {
-        return Err(handoff_invalid());
-      }
-    }
-    _ => return Err(handoff_invalid()),
+    tx.commit().await?;
+    return Err(handoff_invalid());
   }
-  let result = SignInResult::parse(&handoff.result).ok_or_else(HttpError::internal)?;
-  let provider = repository::find_provider(pool, &handoff.provider_id)
-    .await?
-    .ok_or_else(handoff_invalid)?;
-  let mut tx = pool.begin().await?;
-  let account = account_rows::find_by_id_for_update(&mut tx, Realm::App, &handoff.user_id)
-    .await?
-    .ok_or_else(handoff_invalid)?;
   if !account.is_active() {
+    tx.commit().await?;
     return Err(HttpError::forbidden(
       ACCOUNT_DISABLED,
       "This account is disabled. Contact an administrator.",
     ));
   }
+  let result = SignInResult::parse(&handoff.result).ok_or_else(HttpError::internal)?;
   let grant = sessions::service::start_sso(&mut tx, &account, &provider.id, user_agent).await?;
   tx.commit().await?;
   let tokens = auth::service::app_tokens(state, &account.id, grant).await?;

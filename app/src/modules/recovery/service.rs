@@ -44,7 +44,7 @@ pub async fn forgot(
 /// Set a new password with the emailed code. Every session of the account
 /// ends, the lockout clears, and the email counts as verified: the user just
 /// proved they read that inbox. The first time a user proves it, their
-/// personal tokens, agents and other codes go too.
+/// personal tokens, agents, linked providers and other codes go too.
 pub async fn reset(
   state: &AppState,
   realm: Realm,
@@ -93,6 +93,7 @@ pub async fn reset(
     let removed = verification::remove_unproven_access(&mut tx, &user.id).await?;
     metadata["personalTokensDeleted"] = removed.personal_tokens.into();
     metadata["agentsDeleted"] = removed.agents.into();
+    metadata["linksRemoved"] = removed.links.into();
   }
   let actor_type = verification::actor_type_of(&mut *tx, realm, &user.id).await?;
   let action = format!("{}.password_reset", realm.resource());

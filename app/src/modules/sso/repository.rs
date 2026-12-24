@@ -75,6 +75,20 @@ pub async fn find_provider_for_update(
   .await
 }
 
+/// Keep the provider from being changed or removed for the rest of the
+/// transaction. Sign-ins don't block each other.
+pub async fn find_provider_for_share(
+  connection: &mut PgConnection,
+  id: &str,
+) -> Result<Option<ProviderRow>, sqlx::Error> {
+  sqlx::query_as(&format!(
+    "SELECT {PROVIDER_COLUMNS} FROM sso_providers WHERE id = $1 FOR SHARE"
+  ))
+  .bind(id)
+  .fetch_optional(connection)
+  .await
+}
+
 /// Every field of a provider an admin sets.
 pub struct ProviderFields<'a> {
   pub display_name: &'a str,
@@ -361,19 +375,22 @@ pub async fn find_flow_by_state(
   .await
 }
 
+/// Returns whether the flow was still there. New provider credentials delete
+/// the flows that started on the old ones.
 pub async fn delete_flow(
   executor: impl PgExecutor<'_>,
   id: &str,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
   sqlx::query("DELETE FROM sso_flows WHERE id = $1")
     .bind(id)
     .execute(executor)
     .await
-    .map(|_| ())
+    .map(|done| done.rows_affected() == 1)
 }
 
 /// Leave the handoff code on a finished sign-in. The row now lives exactly
-/// as long as the code.
+/// as long as the code. Returns whether the flow was still there, as
+/// [`delete_flow`] does.
 pub async fn set_handoff(
   connection: &mut PgConnection,
   flow_id: &str,
@@ -381,7 +398,7 @@ pub async fn set_handoff(
   user_id: &str,
   result: &str,
   seconds: i64,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
   sqlx::query(
     "UPDATE sso_flows SET handoff_hash = $2, user_id = $3, result = $4, \
        handoff_expires_at = now() + make_interval(secs => $5::int), \
@@ -395,19 +412,29 @@ pub async fn set_handoff(
   .bind(seconds)
   .execute(connection)
   .await
-  .map(|_| ())
+  .map(|done| done.rows_affected() == 1)
+}
+
+/// The user and the provider a handoff code is for, without spending it.
+pub async fn find_handoff(
+  executor: impl PgExecutor<'_>,
+  handoff_hash: &[u8],
+) -> Result<Option<(String, String)>, sqlx::Error> {
+  sqlx::query_as(
+    "SELECT user_id, provider_id FROM sso_flows WHERE handoff_hash = $1 AND user_id IS NOT NULL",
+  )
+  .bind(handoff_hash)
+  .fetch_optional(executor)
+  .await
 }
 
 #[derive(sqlx::FromRow)]
 pub struct Handoff {
-  pub user_id: String,
-  pub provider_id: String,
   pub challenge: Option<String>,
   pub result: String,
 }
 
-/// Spend a handoff code. It works once, whether the rest of the exchange
-/// succeeds or not.
+/// Spend a handoff code. It works once: the caller commits a refusal too.
 pub async fn take_handoff(
   executor: impl PgExecutor<'_>,
   handoff_hash: &[u8],
@@ -415,7 +442,7 @@ pub async fn take_handoff(
   sqlx::query_as(
     "DELETE FROM sso_flows \
      WHERE handoff_hash = $1 AND purpose = 'login' AND handoff_expires_at > now() AND user_id IS NOT NULL AND result IS NOT NULL \
-     RETURNING user_id, provider_id, challenge, result",
+     RETURNING challenge, result",
   )
   .bind(handoff_hash)
   .fetch_optional(executor)
@@ -450,19 +477,22 @@ pub async fn has_link(
   .await
 }
 
+/// Record a sign-in through a link. Returns whether the user still has it.
 pub async fn touch_identity(
   executor: impl PgExecutor<'_>,
+  user_id: &str,
   provider_id: &str,
   subject: &str,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
   sqlx::query(
-    "UPDATE user_identities SET last_login_at = now() WHERE provider_id = $1 AND subject = $2",
+    "UPDATE user_identities SET last_login_at = now() WHERE user_id = $1 AND provider_id = $2 AND subject = $3",
   )
+  .bind(user_id)
   .bind(provider_id)
   .bind(subject)
   .execute(executor)
   .await
-  .map(|_| ())
+  .map(|done| done.rows_affected() == 1)
 }
 
 pub struct NewIdentity<'a> {
@@ -526,18 +556,6 @@ pub async fn list_identities(
   .bind(user_id)
   .fetch_all(executor)
   .await
-}
-
-/// Remove every link of a user. Returns how many went.
-pub async fn delete_identities_of_user(
-  connection: &mut PgConnection,
-  user_id: &str,
-) -> Result<u64, sqlx::Error> {
-  sqlx::query("DELETE FROM user_identities WHERE user_id = $1")
-    .bind(user_id)
-    .execute(connection)
-    .await
-    .map(|done| done.rows_affected())
 }
 
 /// Remove one of a user's links. Returns its provider.

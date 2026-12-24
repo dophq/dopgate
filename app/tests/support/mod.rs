@@ -355,6 +355,38 @@ impl TestApp {
     made.try_into().unwrap()
   }
 
+  /// A transaction to hold locks in while a request runs into them, and the
+  /// process ID [`Self::blocked_by`] waits on.
+  pub async fn hold(&self) -> (sqlx::Transaction<'static, sqlx::Postgres>, i32) {
+    let mut tx = self.state.db.pool().begin().await.unwrap();
+    let pid = sqlx::query_scalar("SELECT pg_backend_pid()")
+      .fetch_one(&mut *tx)
+      .await
+      .unwrap();
+    (tx, pid)
+  }
+
+  /// Wait up to five seconds until a request waits for a lock `pid` holds.
+  pub async fn blocked_by(
+    &self,
+    pid: i32,
+  ) {
+    for _ in 0..500 {
+      let waiting: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+      )
+      .bind(pid)
+      .fetch_one(self.state.db.pool())
+      .await
+      .unwrap();
+      if waiting {
+        return;
+      }
+      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("no request ran into the lock");
+  }
+
   /// The answer to trading a personal token or an agent token.
   pub async fn trade(
     &self,

@@ -20,7 +20,7 @@ fn start_path(id: &str) -> String {
 
 /// Start in `browser` and stop at the provider's page. Returns the URL the
 /// provider sends the browser back to.
-async fn to_callback(
+pub async fn to_callback(
   sso: &Sso,
   browser: &mut Browser,
   id: &str,

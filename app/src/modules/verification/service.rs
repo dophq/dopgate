@@ -300,6 +300,7 @@ pub async fn confirm(
             "sessionsEnded": sessions_ended,
             "personalTokensDeleted": removed.personal_tokens,
             "agentsDeleted": removed.agents,
+            "linksRemoved": removed.links,
           }))
         } else {
           event
@@ -336,15 +337,16 @@ pub async fn confirm(
 }
 
 /// Take away what could still open or move a user's account after its
-/// password and sessions are gone: personal tokens, agents, and codes not
-/// used yet, such as one for an email change. For the first time someone
-/// proves they read the inbox, since all of it was made before that.
+/// password and sessions are gone: personal tokens, agents, linked
+/// providers, and codes not used yet, such as one for an email change. For
+/// the first time someone proves they read the inbox, since all of it was
+/// made before that. The caller holds the account's lock.
 pub async fn remove_unproven_access(
   tx: &mut PgConnection,
   user_id: &str,
 ) -> Result<users::DeletedAccess, HttpError> {
   repository::consume_all(&mut *tx, Realm::App, user_id).await?;
-  Ok(users::delete_tokens_and_agents(tx, user_id).await?)
+  Ok(users::delete_access(tx, user_id).await?)
 }
 
 /// A member account for a first sign-in by code, when settings allow it.

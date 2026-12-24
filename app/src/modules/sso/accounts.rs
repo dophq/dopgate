@@ -39,7 +39,11 @@ pub async fn resolve(
     if !account.is_active() {
       return Err(Failure::new("account_disabled").email(Some(&account.email)));
     }
-    repository::touch_identity(&mut *tx, &row.id, &who.subject).await?;
+    // The link was read before the lock. It is gone if the account was taken
+    // back or the provider disconnected in between.
+    if !repository::touch_identity(&mut *tx, &user_id, &row.id, &who.subject).await? {
+      return Err(Failure::new("failed").email(Some(&account.email)));
+    }
     return Ok(Resolved {
       user_id,
       result: SignInResult::SignedIn,
@@ -131,16 +135,13 @@ async fn reset_unconfirmed(
     "unconfirmed_account_linked",
   )
   .await?;
-  // The same take-back as a first sign-in by emailed code: unused codes,
-  // personal tokens and agents go too.
   let removed = verification::remove_unproven_access(tx, &account.id).await?;
-  let links_removed = repository::delete_identities_of_user(tx, &account.id).await?;
   Ok(serde_json::json!({
     "passwordRemoved": password_removed,
     "sessionsEnded": sessions_ended,
     "personalTokensDeleted": removed.personal_tokens,
     "agentsDeleted": removed.agents,
-    "linksRemoved": links_removed,
+    "linksRemoved": removed.links,
   }))
 }
 

@@ -546,6 +546,7 @@ test(
             sessionsEnded: 1,
             personalTokensDeleted: 1,
             agentsDeleted: 1,
+            linksRemoved: 0,
           });
         });
         await step("The owner sets a password, and the next code sign-in keeps it", async () => {

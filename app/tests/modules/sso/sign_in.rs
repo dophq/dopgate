@@ -815,7 +815,7 @@ async fn sign_ins_only_return_to_allowed_addresses() {
 /// Someone signs up with Ana's address, never confirms it, and connects a
 /// provider identity of their own. Ana's provider sign-in must take the
 /// account back from them whichever provider they connected.
-async fn squatter_connects(
+pub async fn squatter_connects(
   sso: &Sso,
   provider_id: &str,
   idp: &FakeOidc,
@@ -853,7 +853,7 @@ async fn squatter_connects(
   assert_eq!(landed.param("linked"), Some(provider_id), "{landed:?}");
 }
 
-async fn open_signup(sso: &Sso) {
+pub async fn open_signup(sso: &Sso) {
   sso
     .app
     .settings(

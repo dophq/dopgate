@@ -228,7 +228,7 @@ async fn a_first_sign_in_by_code_removes_a_password_set_before() {
     .await;
   assert_eq!(
     body["data"]["items"][0]["metadata"],
-    json!({ "passwordRemoved": true, "sessionsEnded": 0, "personalTokensDeleted": 0, "agentsDeleted": 0 }),
+    json!({ "passwordRemoved": true, "sessionsEnded": 0, "personalTokensDeleted": 0, "agentsDeleted": 0, "linksRemoved": 0 }),
     "{body}"
   );
 }
@@ -334,11 +334,7 @@ async fn a_request_let_in_before_the_account_was_taken_back_is_refused() {
       .to_owned();
 
     // What the owner's first sign-in by code does, stopped before its commit.
-    let mut owner = pool.begin().await.unwrap();
-    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-      .fetch_one(&mut *owner)
-      .await
-      .unwrap();
+    let (mut owner, pid) = app.hold().await;
     for change in [
       "SELECT 1 FROM users FOR UPDATE",
       "UPDATE users SET password_hash = NULL",
@@ -348,20 +344,7 @@ async fn a_request_let_in_before_the_account_was_taken_back_is_refused() {
     }
     let request = app.request_with(Method::POST, path, Some(body), Some(&stranger));
     let owner_commits = async {
-      // Until the request waits for the owner's lock.
-      for _ in 0..500 {
-        let waiting: bool = sqlx::query_scalar(
-          "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
-        )
-        .bind(pid)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if waiting {
-          break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-      }
+      app.blocked_by(pid).await;
       owner.commit().await.unwrap();
     };
     let ((status, reply), ()) = tokio::join!(request, owner_commits);

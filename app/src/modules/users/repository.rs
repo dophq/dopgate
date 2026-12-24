@@ -198,23 +198,29 @@ pub async fn delete(
     .map(|result| result.rows_affected() > 0)
 }
 
-/// How many of each [`delete_tokens_and_agents`] deleted.
+/// How many of each [`delete_access`] deleted.
 #[derive(sqlx::FromRow)]
 pub struct DeletedAccess {
   pub personal_tokens: i64,
   pub agents: i64,
+  pub links: i64,
 }
 
-/// Delete every personal token of a user and every agent they own.
-pub async fn delete_tokens_and_agents(
+/// Delete every way into a user's account besides the password, sessions
+/// and emailed codes: personal tokens, agents, linked providers, and
+/// provider sign-ins that haven't been exchanged for tokens yet.
+pub async fn delete_access(
   executor: impl PgExecutor<'_>,
   user_id: &str,
 ) -> Result<DeletedAccess, sqlx::Error> {
   sqlx::query_as(
     "WITH tokens AS (DELETE FROM personal_tokens WHERE user_id = $1 RETURNING id), \
-       owned AS (DELETE FROM agents WHERE owner_user_id = $1 RETURNING id) \
+       owned AS (DELETE FROM agents WHERE owner_user_id = $1 RETURNING id), \
+       links AS (DELETE FROM user_identities WHERE user_id = $1 RETURNING id), \
+       flows AS (DELETE FROM sso_flows WHERE user_id = $1) \
      SELECT (SELECT COUNT(*) FROM tokens) AS personal_tokens, \
-       (SELECT COUNT(*) FROM owned) AS agents",
+       (SELECT COUNT(*) FROM owned) AS agents, \
+       (SELECT COUNT(*) FROM links) AS links",
   )
   .bind(user_id)
   .fetch_one(executor)
