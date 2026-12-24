@@ -191,13 +191,13 @@ async fn admin_emails_are_unique_among_admins() {
 async fn console_login_status(
   app: &TestApp,
   email: &str,
-  password: &str,
+  with_password: &str,
 ) -> StatusCode {
   app
     .request(
       Method::POST,
       "/api/v1/console/login",
-      Some(json!({ "email": email, "password": password })),
+      Some(json!({ "email": email, "password": with_password })),
     )
     .await
     .0
