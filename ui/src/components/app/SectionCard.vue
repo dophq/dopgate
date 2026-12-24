@@ -4,8 +4,8 @@ import { useId } from "vue";
 /**
  * SectionCard — one titled card on a settings or detail page: a heading,
  * an optional line under it, a slot beside the heading for a badge
- * (`badge`) and one for a button (`action`), the card's rows, and an
- * optional `footer`. Pass `as="form"` to make the whole card a form. The
+ * (`badge`), one before it (`leading`), one for a button (`action`), the
+ * card's rows, and an optional `footer`. Pass `as="form"` to make the whole card a form. The
  * heading names the card for screen readers.
  */
 withDefaults(
@@ -26,7 +26,10 @@ const id = useId();
     class="@container flex flex-col rounded-card border border-line bg-panel px-4 py-4 sm:px-5"
     :aria-labelledby="`${id}-title`"
     :novalidate="as === 'form' ? true : undefined">
-    <header class="flex items-start gap-4 pb-4">
+    <header
+      class="flex items-start pb-4"
+      :class="$slots.leading ? 'gap-3' : 'gap-4'">
+      <slot name="leading" />
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2">
           <h2 :id="`${id}-title`" class="text-[15px] text-ink-strong">

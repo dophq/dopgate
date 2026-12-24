@@ -4,6 +4,7 @@ import {
   BotIcon,
   HistoryIcon,
   KeyIcon,
+  LogInIcon,
   MailIcon,
   ShieldIcon,
   SlidersHorizontalIcon,
@@ -30,6 +31,7 @@ const emit = defineEmits<{ "sign-out": [] }>();
 const icons: Record<PageName, Component> = {
   users: UsersIcon,
   agents: BotIcon,
+  sso: LogInIcon,
   templates: MailIcon,
   admins: ShieldIcon,
   settings: SlidersHorizontalIcon,

@@ -9,15 +9,14 @@ All notable changes to Dopgate are documented in this file. The format follows
 ## 0.1.1 - 2026-12-24
 
 Your app's users can sign in through Google, GitHub, Keycloak or any OpenID
-Connect provider. Providers are managed through the API in this release; the
-console has no page for them yet. Before upgrading, back up the database and
-read the three breaking changes below.
+Connect provider, which you set up in the console. Before upgrading, back up the
+database and read the three breaking changes below.
 
 ### Added
 
 - Single sign-on with several providers at once: Google, GitHub, Keycloak,
-  Microsoft, Okta and any OpenID Connect provider. See
-  [Single sign-on](docs/guide/single-sign-on.md).
+  Microsoft, Okta and any OpenID Connect provider. Set them up on the console's
+  [Single sign-on](docs/guide/single-sign-on.md) page.
 - Users list, connect and disconnect their providers under
   `/api/v1/auth/sso/identities`, and admins under
   `/api/v1/admin/users/{id}/identities`.
