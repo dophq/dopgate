@@ -90,6 +90,15 @@ pub async fn issue(
   let code = otp::generate_code();
   let ip_address = client_ip::current().map(|address| address.to_string());
   let mut tx = state.db.pool().begin().await?;
+  // The account before its codes, the order taking an account back needs:
+  // it holds the account when it voids them.
+  if let Some(account) = target.moving {
+    if !accounts::lock_if_same_password(&mut tx, realm, account).await? {
+      return Err(auth::service::wrong_current_password());
+    }
+  } else if let Some(id) = target.account_id {
+    accounts::find_by_id_for_update(&mut tx, realm, id).await?;
+  }
   repository::replace(
     &mut tx,
     realm,
@@ -105,12 +114,6 @@ pub async fn issue(
     },
   )
   .await?;
-  // After the code's row, which confirming locks before the account too.
-  if let Some(account) = target.moving
-    && !accounts::lock_if_same_password(&mut tx, realm, account).await?
-  {
-    return Err(auth::service::wrong_current_password());
-  }
   tx.commit().await?;
   let mut values = email_templates::service::base_values(
     state,
@@ -136,7 +139,17 @@ pub async fn consume(
 ) -> Result<(Transaction<'static, Postgres>, repository::CodeRow), HttpError> {
   let config = settings::service::limits(state.db.pool()).await?;
   let mut tx = state.db.pool().begin().await?;
-  let Some(row) = repository::latest(&mut tx, realm, email, purpose.as_str()).await? else {
+  // The account before its code, as in `issue`.
+  let owner = repository::owner_of_latest(&mut tx, realm, email, purpose.as_str()).await?;
+  match owner.as_deref() {
+    Some(id) => accounts::find_by_id_for_update(&mut tx, realm, id).await?,
+    None => accounts::find_by_email_for_update(&mut tx, realm, email).await?,
+  };
+  // A code sent to someone else in the meantime replaced the one asked about.
+  let row = repository::latest(&mut tx, realm, email, purpose.as_str())
+    .await?
+    .filter(|row| row.account_id == owner);
+  let Some(row) = row else {
     tx.rollback().await?;
     return Err(HttpError::bad_request(
       CODE_INVALID,

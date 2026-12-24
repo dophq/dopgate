@@ -353,6 +353,73 @@ async fn a_request_let_in_before_the_account_was_taken_back_is_refused() {
   assert!(smtp.messages_to("stranger@example.com").is_empty());
 }
 
+/// Send a request while the account is being taken back: its row is locked
+/// when the request starts, and its codes are voided once the request waits.
+async fn during_a_take_back(
+  app: &TestApp,
+  path: &str,
+  body: Value,
+) -> (StatusCode, Value) {
+  let (mut owner, pid) = app.hold().await;
+  sqlx::query("SELECT 1 FROM users FOR UPDATE")
+    .execute(&mut *owner)
+    .await
+    .unwrap();
+  let request = app.request(Method::POST, path, Some(body));
+  let owner_commits = async {
+    app.blocked_by(pid).await;
+    sqlx::query("UPDATE verification_tokens SET consumed_at = now()")
+      .execute(&mut *owner)
+      .await
+      .unwrap();
+    owner.commit().await.unwrap();
+  };
+  tokio::join!(request, owner_commits).0
+}
+
+#[tokio::test]
+async fn a_code_confirmed_during_a_take_back_waits_and_is_void() {
+  let (app, smtp, root) = app_with_mail().await;
+  allow_unverified(&app, &root).await;
+  sign_up(&app, "ada@example.com").await;
+  smtp.wait_for("ada@example.com", 1).await;
+  let code = smtp.code_for("ada@example.com").await;
+  let (status, reply) = during_a_take_back(
+    &app,
+    "/api/v1/auth/verification/confirm",
+    json!({ "email": "ada@example.com", "purpose": "email_verify", "code": code }),
+  )
+  .await;
+  assert_eq!(status, StatusCode::BAD_REQUEST, "{reply}");
+}
+
+#[tokio::test]
+async fn a_code_asked_for_during_a_take_back_waits_and_works() {
+  let (app, smtp, root) = app_with_mail().await;
+  allow_unverified(&app, &root).await;
+  app
+    .settings(
+      &root,
+      json!({ "limits": { "codeMinutes": 10, "codeMaxAttempts": 5, "codeResendSeconds": 0, "codesPerHour": 5,
+                          "lockoutAttempts": 5, "lockoutMinutes": 15, "ipRequestsPerMinute": 20 } }),
+    )
+    .await;
+  sign_up(&app, "ada@example.com").await;
+  send(&app, "ada@example.com", "login").await;
+  smtp.wait_for("ada@example.com", 2).await;
+  let (status, reply) = during_a_take_back(
+    &app,
+    "/api/v1/auth/verification/send",
+    json!({ "email": "ada@example.com", "purpose": "login" }),
+  )
+  .await;
+  assert_eq!(status, StatusCode::OK, "{reply}");
+  smtp.wait_for("ada@example.com", 3).await;
+  let code = smtp.code_for("ada@example.com").await;
+  let (status, reply) = confirm(&app, "ada@example.com", &code).await;
+  assert_eq!(status, StatusCode::OK, "{reply}");
+}
+
 async fn sign_up(
   app: &TestApp,
   email: &str,
