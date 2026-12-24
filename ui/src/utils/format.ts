@@ -35,6 +35,17 @@ export function formatDateTime(iso: string | null): string {
   });
 }
 
+/** The day of an RFC 3339 timestamp, e.g. `Nov 9, 2026`. */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 const ROLE_LABELS: Record<Role, string> = {
   root: "Root",
   admin: "Admin",
