@@ -81,9 +81,14 @@ function clientOf(request: IncomingMessage, form: URLSearchParams): [string, str
 
 /**
  * Start a provider. `clientSecret` is what it expects; pass `app.value()`
- * so the leak check proves Dopgate never logs it.
+ * so the leak check proves Dopgate never logs it. Browsers treat `localhost`
+ * and the server's `127.0.0.1` as two sites, as they are with a real provider.
  */
-export async function startOidc(clientSecret: string, clientId = "dopgate-e2e"): Promise<Oidc> {
+export async function startOidc(
+  clientSecret: string,
+  clientId = "dopgate-e2e",
+  host: "127.0.0.1" | "localhost" = "127.0.0.1",
+): Promise<Oidc> {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const jwk = { ...publicKey.export({ format: "jwk" }), kid: "e2e-key", alg: "ES256", use: "sig" };
   const queue: Next[] = [];
@@ -176,7 +181,7 @@ export async function startOidc(clientSecret: string, clientId = "dopgate-e2e"):
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const { port } = server.address() as AddressInfo;
-  issuer = `http://127.0.0.1:${port}`;
+  issuer = `http://${host}:${port}`;
 
   return {
     issuer,

@@ -7,7 +7,7 @@ import {
   signedIn,
   SSO_ENV,
   useOidc,
-} from "./sso.support.ts";
+} from "../harness/sso.ts";
 
 const app = useServer({ env: SSO_ENV });
 const newIdp = useOidc(app);
