@@ -475,7 +475,7 @@ Admin. Send any of `signup`, `password`, `tokens`, `limits`, `selfService`, `bra
 
 ### `POST /api/v1/admin/settings/smtp/test`
 
-Admin. Sends a test message through the SMTP server in use. Optional `to`; the default is the caller's own email, so the service key has to send one. Answers `200 SMTP_TEST_SENT`. Errors: `422 EMAIL_INVALID` (a bad `to`, or none from the service key), `400 SMTP_NOT_CONFIGURED`, `400 SMTP_PASSWORD_UNREADABLE`, `502 SMTP_SEND_FAILED`.
+Admin. Sends a test message through the SMTP server in use. Optional `to`; the default is the test email address in settings (`testEmail.recipient`), or root's email when none is saved. Answers `200 SMTP_TEST_SENT`. Errors: `422 EMAIL_INVALID` (a bad `to`, or no `to`, no saved address, and no root account yet), `400 SMTP_NOT_CONFIGURED`, `400 SMTP_PASSWORD_UNREADABLE`, `502 SMTP_SEND_FAILED`.
 
 ## Email templates
 
@@ -503,7 +503,7 @@ Renders a draft with sample values without saving or sending. Answers `200 EMAIL
 
 ### `POST /api/v1/admin/email-templates/{name}/test`
 
-Renders a draft with sample values and sends it to the caller's email. Answers `200 EMAIL_TEMPLATE_TEST_SENT`. Errors: `400 EMAIL_INVALID` for the service key, `400 SMTP_PASSWORD_UNREADABLE`, `422 TEMPLATE_INVALID`, `502 SMTP_SEND_FAILED`. Without SMTP the message is written to the log.
+Renders a draft with sample values and sends it to the test email address in settings (`testEmail.recipient`), or to root when none is saved. Answers `200 EMAIL_TEMPLATE_TEST_SENT`. Errors: `422 EMAIL_INVALID` when no address is saved and there is no root account yet, `400 SMTP_PASSWORD_UNREADABLE`, `422 TEMPLATE_INVALID`, `502 SMTP_SEND_FAILED`. Without SMTP the message is written to the log.
 
 ## Audit
 

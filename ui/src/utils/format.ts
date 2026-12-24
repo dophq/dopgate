@@ -9,7 +9,7 @@ export function formatRelativeTime(
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return "Unknown";
   const seconds = Math.max(0, Math.floor((now.getTime() - then) / 1000));
-  if (seconds < 45) return "just now";
+  if (seconds < 60) return "just now";
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);

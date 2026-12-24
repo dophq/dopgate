@@ -36,6 +36,11 @@ read the three breaking changes below.
   `SECURITY`, `USERNAME` and `PASSWORD`, which are ignored. See
   [Coming from 0.1.0](docs/self-hosting/smtp.md#coming-from-010).
 
+### Fixed
+
+- The console shows `just now` for anything under a minute old. It showed
+  `0m ago` from 45 seconds on.
+
 ### Security
 
 - The first sign-in by emailed code or password reset on an unverified account
