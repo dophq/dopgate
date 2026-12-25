@@ -24,6 +24,20 @@ Open `.env` and change at least these values:
 | `DOPGATE_ROOT_EMAIL` | Your email. The first start creates the root account for it. |
 | `DOPGATE_ALLOWED_ORIGINS` | Your frontend's origin, such as `http://localhost:3000`. |
 
+::: tip Keep the values in Dopbase
+`compose.yml` also runs without a `.env` file. [Dopbase](https://dopbase.com), our secrets manager, stores each value encrypted and hands it to Compose when it starts, so no file in the project holds your passwords:
+
+```bash
+dopbase init dopgate/development --from .env.example
+dopbase secret set POSTGRES_PASSWORD --generate
+dopbase secret set DOPGATE_SERVICE_KEY --generate
+dopbase secret set DOPGATE_ROOT_EMAIL
+dopbase run -- docker compose up -d
+```
+
+Put `dopbase run --` in front of every `docker compose` command on this page. The [README](https://github.com/dophq/dopgate#quick-start) shows how to install Dopbase and sign in.
+:::
+
 Leave `DOPGATE_SMTP_URL` empty for now. You can add an SMTP server later in the console, and until then Dopgate writes every email, codes included, to its log. [Environment variables](/reference/environment-variables) lists everything else you can set.
 
 ## 2. Start the stack
