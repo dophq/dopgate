@@ -3,13 +3,14 @@
 //! Each query takes a connection, so one overview holds one of the pool's
 //! connections however many queries it runs.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgConnection;
 
 use super::model::{
-  AccountsLocked, AddressFailures, AgentTokenRejected, Change, IdleAgent, ProviderOff,
-  RefreshReused, UserTotals,
+  AccountsLocked, AddressFailures, AgentTokenRejected, Change, IdleAgent, MethodProvider,
+  ProviderOff, RefreshReused, SignInTotals, UserTotals,
 };
+use crate::services::audit_chain;
 
 const LATEST_CHANGES: i64 = 5;
 const IDLE_AGENTS: i64 = 4;
@@ -285,4 +286,110 @@ pub async fn providers_off(connection: &mut PgConnection) -> Result<Vec<Provider
   )
   .fetch_all(connection)
   .await
+}
+
+/// Where a range and the one before it start and end.
+#[derive(sqlx::FromRow)]
+pub struct Bounds {
+  /// The day the first bar starts on.
+  pub first_bar: NaiveDate,
+  pub starts_at: DateTime<Utc>,
+  pub previous_starts_at: DateTime<Utc>,
+  /// One range before `now`, so a day that isn't over is compared with the
+  /// same part of an earlier day.
+  pub previous_ends_at: DateTime<Utc>,
+}
+
+/// The bounds of `bars` bars of one `unit` each, the last one holding
+/// `now`. Postgres knows the time zones, so it works out where days start.
+/// It answers a zone it doesn't know with an error of class 22.
+pub async fn bounds(
+  connection: &mut PgConnection,
+  now: DateTime<Utc>,
+  unit: &str,
+  bars: u32,
+  time_zone: &str,
+) -> Result<Bounds, sqlx::Error> {
+  sqlx::query_as(
+    "SELECT first_bar::date AS first_bar, \
+       first_bar AT TIME ZONE $4 AS starts_at, \
+       (first_bar - span) AT TIME ZONE $4 AS previous_starts_at, \
+       (local_now - span) AT TIME ZONE $4 AS previous_ends_at \
+     FROM (SELECT $1 AT TIME ZONE $4 AS local_now, ('1 ' || $2)::interval AS step) AS given, \
+       LATERAL (SELECT date_trunc($2, local_now) - step * ($3 - 1) AS first_bar, \
+         step * $3 AS span) AS worked_out",
+  )
+  .bind(now)
+  .bind(unit)
+  .bind(f64::from(bars))
+  .bind(time_zone)
+  .fetch_one(connection)
+  .await
+}
+
+/// A sign-in or a failure worth counting. Someone who changes their mind at
+/// the provider, or takes too long there, didn't fail to sign in.
+const COUNTED: &str = "(action = 'user.signed_in' OR (action = 'user.sign_in_failed' \
+  AND COALESCE(metadata::jsonb->>'reason', '') NOT IN ('cancelled', 'expired')))";
+
+/// Sign-ins that share a bar, an outcome and a method.
+#[derive(sqlx::FromRow)]
+pub struct SignInGroup {
+  pub bar: NaiveDate,
+  pub failed: bool,
+  pub method: Option<String>,
+  pub provider_id: Option<String>,
+  pub count: i64,
+}
+
+pub async fn sign_in_groups(
+  connection: &mut PgConnection,
+  from: DateTime<Utc>,
+  to: DateTime<Utc>,
+  unit: &str,
+  time_zone: &str,
+) -> Result<Vec<SignInGroup>, sqlx::Error> {
+  sqlx::query_as(&format!(
+    "SELECT date_trunc($3, created_at::timestamptz AT TIME ZONE $4)::date AS bar, \
+       action = 'user.sign_in_failed' AS failed, \
+       metadata::jsonb->>'method' AS method, \
+       metadata::jsonb->>'providerId' AS provider_id, count(*) AS count \
+     FROM audit_events WHERE created_at >= $1 AND created_at <= $2 AND {COUNTED} \
+     GROUP BY 1, 2, 3, 4"
+  ))
+  .bind(audit_chain::timestamp(from))
+  .bind(audit_chain::timestamp(to))
+  .bind(unit)
+  .bind(time_zone)
+  .fetch_all(connection)
+  .await
+}
+
+pub async fn sign_in_totals(
+  connection: &mut PgConnection,
+  from: DateTime<Utc>,
+  to: DateTime<Utc>,
+) -> Result<SignInTotals, sqlx::Error> {
+  sqlx::query_as(&format!(
+    "SELECT count(*) FILTER (WHERE action = 'user.signed_in') AS signed_in, \
+       count(*) FILTER (WHERE action <> 'user.signed_in') AS failed \
+     FROM audit_events WHERE created_at >= $1 AND created_at < $2 AND {COUNTED}"
+  ))
+  .bind(audit_chain::timestamp(from))
+  .bind(audit_chain::timestamp(to))
+  .fetch_one(connection)
+  .await
+}
+
+/// When the oldest record still in the audit log is from.
+pub async fn oldest_record(connection: &mut PgConnection) -> Result<Option<String>, sqlx::Error> {
+  sqlx::query_scalar("SELECT min(created_at) FROM audit_events")
+    .fetch_one(connection)
+    .await
+}
+
+pub async fn providers(connection: &mut PgConnection) -> Result<Vec<MethodProvider>, sqlx::Error> {
+  sqlx::query_as("SELECT id, display_name AS name, preset FROM sso_providers")
+    .fetch_all(connection)
+    .await
 }

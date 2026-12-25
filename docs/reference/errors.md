@@ -70,6 +70,7 @@ Errors that come from the HTTP layer itself, such as malformed JSON, a missing f
 | `SSO_SECRET_UNREADABLE` | 409 | The provider's saved client secret can't be decrypted because `DOPGATE_SERVICE_KEY` changed or was removed. Enter it again. |
 | `SSO_SERVICE_KEY_REQUIRED` | 409 | Saving a client secret without `DOPGATE_SERVICE_KEY`. |
 | `TEMPLATE_INVALID` | 422 | An email template draft has an empty or too long subject, an empty or too large body, an unclosed placeholder, or an unknown variable. |
+| `TIME_ZONE_INVALID` | 400 | The `tz` of a sign-ins request isn't a time zone the database knows. |
 | `TOKEN_EXPIRED` | 401 | A personal token traded at `/auth/token` is past its expiry. |
 | `TOKEN_INVALID` | 401 | The access token is invalid, expired, signed by an unknown key, or its session or personal token ended; the refresh token is unknown, used, expired, or its session ended; or the token traded at `/auth/token` is wrong or deleted. |
 | `TOKEN_NAME_TAKEN` | 409 | The user already has a personal token with this name. |

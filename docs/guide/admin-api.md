@@ -66,7 +66,8 @@ The service key acts as an admin. It can:
 - read, change, preview, test, and reset email templates,
 - list and read agents, and list a user's personal tokens,
 - list signing keys, and read and verify the audit log,
-- read the [overview](/reference/api#overview): user and agent totals, what needs attention, the latest changes, and server details.
+- read the [overview](/reference/api#overview): user and agent totals, what needs attention, the latest changes, and server details,
+- count [sign-ins](/reference/api#get-api-v1-admin-overview-sign-ins) per day and per method.
 
 It can't:
 

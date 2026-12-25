@@ -532,6 +532,26 @@ These are the kinds of `attention` entry. The ones that count events look at the
 | `agent_token_rejected` | The same wrong agent token was tried 10 or more times | `count` and `lastFour`, the end of that token |
 | `provider_off` | A sign-in provider went off because its credentials changed, until it is turned on again | `id` and `name` |
 
+### `GET /api/v1/admin/overview/sign-ins`
+
+Admin. How many users signed in and how many tries failed over a range, with `200 SIGN_INS_FETCHED`. The numbers come from the audit log, so they go back only as far as it does. Admins signing in to the console aren't counted.
+
+| Query | Accepts | Default |
+| --- | --- | --- |
+| `range` | `7d` or `30d`, today included | `7d` |
+| `tz` | A time zone name such as `Asia/Jakarta`. Days start at midnight there. | `UTC` |
+
+| Field | What it holds |
+| --- | --- |
+| `unit` | What one bar covers: `day` |
+| `bars` | One entry per day, oldest first, with `start` (a date), `signedIn`, and `failed`. Days without sign-ins have zeros. |
+| `signedIn`, `failed` | The totals of the range |
+| `previous` | `signedIn` and `failed` for the same length of time just before the range, up to the same time of day as now. Null when the audit log doesn't go back that far. |
+| `recordsFrom` | When the oldest audit record is from |
+| `methods` | Successful sign-ins by `method` (`password`, `otp`, or `sso`), most used first, with `count`. For `sso`, `provider` has the provider's `id`, `name`, and `preset`. It is null for providers that were removed, which are counted together. |
+
+Failed tries leave out people who cancelled at their provider or ran out of time there. Wrong emailed codes and emails with no account aren't in the audit log, so they aren't counted. Errors: `400 REQUEST_INVALID` for another `range`, `400 TIME_ZONE_INVALID`.
+
 ## Audit
 
 ### `GET /api/v1/admin/audit-events`

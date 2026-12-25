@@ -3,7 +3,7 @@ use crate::http::{ErrorBody, HttpResponseFormat};
 use utoipa::OpenApi;
 #[derive(OpenApi)]
 #[openapi(
-  paths(controller::overview),
+  paths(controller::overview, controller::sign_ins),
   components(schemas(
     Overview,
     UserTotals,
@@ -19,8 +19,15 @@ use utoipa::OpenApi;
     Change,
     ServerDetails,
     SetupProgress,
+    SignIns,
+    BarUnit,
+    SignInBar,
+    SignInTotals,
+    MethodCount,
+    MethodProvider,
     ErrorBody,
-    HttpResponseFormat<Overview>
+    HttpResponseFormat<Overview>,
+    HttpResponseFormat<SignIns>
   )),
   tags((name = "overview"))
 )]

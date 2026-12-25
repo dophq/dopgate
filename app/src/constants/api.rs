@@ -163,4 +163,5 @@ pub mod audit {
 
 pub mod overview {
   pub const ROOT: &str = api_path!("/admin/overview");
+  pub const SIGN_INS: &str = api_path!("/admin/overview/sign-ins");
 }

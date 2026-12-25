@@ -1,10 +1,10 @@
-use super::{error::OverviewError, model::*, service};
+use super::{error::OverviewError, model::*, service, sign_ins as counts};
 use crate::{
   extractors::AdminIdentity,
   http::{HttpResponse, HttpResponseFormat},
   state::AppState,
 };
-use axum::extract::State;
+use axum::extract::{Query, State};
 
 /// Read the overview
 ///
@@ -29,5 +29,34 @@ pub async fn overview(
   Ok(HttpResponse::ok(
     service::overview(&state, chrono::Utc::now()).await?,
     "OVERVIEW_FETCHED",
+  ))
+}
+
+/// Count sign-ins
+///
+/// Count the users who signed in and the tries that failed, per bar and per
+/// method, over `range`. Bars start at midnight in `tz`. The counts come
+/// from the audit log, so they go back as far as it does.
+#[utoipa::path(
+  get,
+  path = crate::constants::api::overview::SIGN_INS,
+  tag = "overview",
+  security(("bearerAuth" = [])),
+  params(SignInsQuery),
+  responses(
+    (status = 200, description = "Sign-ins counted", body = inline(HttpResponseFormat<SignIns>)),
+    (status = 400, description = "The range or the time zone is unknown", body = crate::http::ErrorBody),
+    (status = 401, description = "Authentication is required", body = crate::http::ErrorBody),
+    (status = 403, description = "Only root and admins may read the overview", body = crate::http::ErrorBody),
+  ),
+)]
+pub async fn sign_ins(
+  State(state): State<AppState>,
+  AdminIdentity(_identity): AdminIdentity,
+  Query(query): Query<SignInsQuery>,
+) -> Result<HttpResponse<SignIns>, OverviewError> {
+  Ok(HttpResponse::ok(
+    counts::sign_ins(&state, query, chrono::Utc::now()).await?,
+    "SIGN_INS_FETCHED",
   ))
 }
