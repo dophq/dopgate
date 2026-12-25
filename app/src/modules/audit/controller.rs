@@ -9,9 +9,9 @@ use axum::extract::{Query, State};
 /// List audit events
 ///
 /// Return a cursor-paginated page of audit events, newest first. Filter by
-/// `action` or `actor`. `limit` is clamped
-/// to 1-200. The `nextCursor` value is opaque. Pass it back unchanged to
-/// fetch the next page.
+/// `action`, `actor` or `ipAddress`. `limit` is clamped to 1-200. The
+/// `nextCursor` value is opaque. Pass it back unchanged to fetch the next
+/// page.
 #[utoipa::path(
   get,
   path = crate::constants::api::audit::COLLECTION,
@@ -20,7 +20,7 @@ use axum::extract::{Query, State};
   params(AuditQuery),
   responses(
     (status = 200, description = "Audit events fetched", body = inline(HttpResponseFormat<AuditPage>)),
-    (status = 400, description = "The pagination cursor is invalid", body = crate::http::ErrorBody),
+    (status = 400, description = "The pagination cursor or the IP address is invalid", body = crate::http::ErrorBody),
     (status = 401, description = "Authentication is required", body = crate::http::ErrorBody),
     (status = 403, description = "Only root and admins may read audit events", body = crate::http::ErrorBody),
   ),

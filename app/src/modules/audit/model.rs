@@ -34,6 +34,8 @@ pub struct AuditQuery {
   pub limit: Option<u32>,
   pub action: Option<String>,
   pub actor: Option<String>,
+  /// The client address, IPv4 or IPv6.
+  pub ip_address: Option<String>,
 }
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

@@ -222,11 +222,11 @@ test(
 );
 
 test(
-  "the audit list filters by action and by actor",
+  "the audit list filters by action, actor and IP address",
   {
     tag: "@audit",
     annotation: about(
-      "action matches one action name exactly. actor matches an ID or a label such as an email or service. Both together narrow further, and an unknown value gives an empty list.",
+      "action matches one action name exactly. actor matches an ID or a label such as an email or service. ipAddress matches one whole address, and anything else is REQUEST_INVALID. Filters together narrow further, and an unknown value gives an empty list.",
     ),
   },
   async () => {
@@ -271,6 +271,28 @@ test(
         `/admin/audit-events?action=user.disabled&actor=${two.id}`,
       );
       expect(none.data.items).toEqual([]);
+    });
+    await step("ipAddress lists what came from that address", async () => {
+      const visitor = await app.newApi("filter-visitor");
+      await visitor.signIn("/auth/login", two.email, "wrong password", {
+        headers: { "X-Dopgate-Backend-Key": app.serviceKey, "X-Dopgate-Client-IP": "2001:db8::50" },
+      });
+      const page = await app.service.get("/admin/audit-events?ipAddress=2001:DB8:0::50");
+      expect(page.data.items).toHaveLength(1);
+      expect(page.data.items[0]).toMatchObject({
+        action: "user.sign_in_failed",
+        actorId: two.id,
+        ipAddress: "2001:db8::50",
+      });
+      const none = await app.service.get(
+        "/admin/audit-events?ipAddress=2001:db8::50&action=user.signed_in",
+      );
+      expect(none.data.items).toEqual([]);
+    });
+    await step("Part of an address is REQUEST_INVALID", async () => {
+      const page = await app.service.get("/admin/audit-events?ipAddress=127.0");
+      expect(page.status).toBe(400);
+      expect(page.code).toBe("REQUEST_INVALID");
     });
     await step("An unknown action or actor gives an empty page", async () => {
       const page = await app.service.get("/admin/audit-events?action=no.such.action");

@@ -160,18 +160,32 @@ fn decode(value: &str) -> Result<(String, String), HttpError> {
   Ok((time.into(), id.into()))
 }
 
+/// The address as records store it, so another spelling of the same IPv6
+/// address still matches.
+fn stored_address(value: &str) -> Result<String, HttpError> {
+  client_ip::parse_address(value)
+    .map(|address| address.to_string())
+    .ok_or_else(|| HttpError::bad_request(REQUEST_INVALID, "The IP address is invalid."))
+}
+
 pub async fn list(
   state: &AppState,
   query: AuditQuery,
 ) -> Result<AuditPage, HttpError> {
   let limit = query.limit.unwrap_or(50).clamp(1, 200);
   let cursor = query.cursor.as_deref().map(decode).transpose()?;
+  let ip_address = query
+    .ip_address
+    .as_deref()
+    .map(stored_address)
+    .transpose()?;
   let mut items = repository::list(
     state.db.pool(),
     cursor.as_ref().map(|(a, b)| (a.as_str(), b.as_str())),
     limit + 1,
     query.action.as_deref(),
     query.actor.as_deref(),
+    ip_address.as_deref(),
   )
   .await?;
   let next_cursor = if items.len() > limit as usize {

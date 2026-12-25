@@ -1,8 +1,11 @@
 //! The audit list and verify services, and their routes.
 
-use app::modules::audit::{
-  model::{AuditQuery, ChainVerifyQuery},
-  service::{self, Event},
+use app::{
+  modules::audit::{
+    model::{AuditQuery, ChainVerifyQuery},
+    service::{self, Event},
+  },
+  services::client_ip,
 };
 use axum::http::StatusCode;
 
@@ -42,7 +45,29 @@ fn query(
     limit: Some(limit),
     action: action.map(str::to_owned),
     actor: actor.map(str::to_owned),
+    ip_address: None,
   }
+}
+
+async fn record_from(
+  app: &TestApp,
+  address: &str,
+  action: &str,
+) {
+  let address = Some(address.parse().unwrap());
+  client_ip::scope(address, record(app, action, "usr_a")).await;
+}
+
+async fn actions_from(
+  app: &TestApp,
+  address: &str,
+) -> Vec<String> {
+  let query = AuditQuery {
+    ip_address: Some(address.to_owned()),
+    ..query(None, 50, None, None)
+  };
+  let page = service::list(&app.state, query).await.unwrap();
+  page.items.into_iter().map(|item| item.action).collect()
 }
 
 #[tokio::test]
@@ -94,6 +119,42 @@ async fn list_filters_by_action_and_actor() {
   assert_eq!(page.items.len(), 1);
   assert_eq!(page.items[0].action, "user.created");
   assert!(page.items[0].seq.is_some());
+}
+
+#[tokio::test]
+async fn list_filters_by_the_address_a_request_came_from() {
+  let app = TestApp::new().await;
+  record_from(&app, "203.0.113.50", "test.wanted").await;
+  record_from(&app, "203.0.113.5", "test.other").await;
+  record(&app, "test.no_address", "usr_a").await;
+
+  assert_eq!(actions_from(&app, "203.0.113.50").await, ["test.wanted"]);
+}
+
+#[tokio::test]
+async fn the_address_filter_finds_any_spelling_of_an_ipv6_address() {
+  let app = TestApp::new().await;
+  record_from(&app, "2001:db8::1", "test.wanted").await;
+
+  assert_eq!(
+    actions_from(&app, "2001:0DB8:0:0:0:0:0:1").await,
+    ["test.wanted"]
+  );
+}
+
+#[tokio::test]
+async fn list_refuses_a_value_that_is_not_an_address() {
+  let app = TestApp::new().await;
+  let query = AuditQuery {
+    ip_address: Some("203.0.113".into()),
+    ..query(None, 50, None, None)
+  };
+  let error = service::list(&app.state, query).await.err().unwrap();
+  assert_eq!(error.status, StatusCode::BAD_REQUEST);
+  assert_eq!(
+    error.errors["REQUEST_INVALID"],
+    "The IP address is invalid."
+  );
 }
 
 #[tokio::test]
