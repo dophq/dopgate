@@ -364,7 +364,9 @@ export interface Overview {
     used: number;
     idle: IdleAgent[];
   };
+  /** At most three of each kind. */
   attention: Attention[];
+  attentionTotals: AttentionTotals;
   changes: Change[];
   server: ServerDetails;
   setup: SetupProgress;
@@ -432,14 +434,28 @@ export interface IdleAgent {
   lastUsedAt: string | null;
 }
 
+/** How many there are of the kinds the overview lists three of. */
+export interface AttentionTotals {
+  addressFailures: number;
+  adminLocked: number;
+  agentTokenRejected: number;
+  providerOff: number;
+}
+
 /** One thing that needs an admin's attention, told apart by `kind`. */
 export type Attention =
-  | { kind: "email_off" }
+  | {
+      kind: "email_off";
+      /** Set when its saved password can't be read. */
+      emailServer: string | null;
+    }
   | {
       kind: "address_failures";
       address: string;
       count: number;
       accounts: number;
+      /** How many of those accounts are root or admins. */
+      admins: number;
       /** How many of those accounts are locked now. */
       locked: number;
     }
@@ -490,6 +506,7 @@ export interface ServerDetails {
 
 export interface SetupProgress {
   rootEmail: string | null;
+  /** An email server is set and its password can be read. */
   emailReady: boolean;
   appNamed: boolean;
   firstSignIn: boolean;

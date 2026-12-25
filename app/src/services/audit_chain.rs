@@ -37,6 +37,11 @@ const VERIFY_PAGE: i64 = 500;
 /// The record that starts the chain stores no predecessor hash.
 pub const GENESIS: &str = "";
 
+/// A record's metadata as jsonb. The column is text and may hold `\u0000`,
+/// which is valid JSON but which jsonb refuses, failing the whole query.
+/// Sealed records can't be corrected, so every read goes through this.
+pub const METADATA: &str = r"replace(metadata, '\u0000', '\ufffd')::jsonb";
+
 /// Advisory lock key that serializes appends and retention across every
 /// connection to this database ("dopgate" in ASCII).
 const CHAIN_LOCK: i64 = 0x0064_6f70_6761_7465;
@@ -475,11 +480,11 @@ async fn pruning_is_evidenced(
   pruned_seq: i64,
   pruned_hash: &str,
 ) -> Result<bool, sqlx::Error> {
-  let evidence = sqlx::query(
-    "SELECT (metadata::jsonb->>'throughSeq')::BIGINT AS through_seq, metadata::jsonb->>'throughHash' AS through_hash \
-     FROM audit_events WHERE action='audit.pruned' AND seq > $1 AND metadata::jsonb->>'throughSeq' IS NOT NULL \
-     ORDER BY seq DESC LIMIT 1",
-  )
+  let evidence = sqlx::query(&format!(
+    "SELECT ({METADATA}->>'throughSeq')::BIGINT AS through_seq, {METADATA}->>'throughHash' AS through_hash \
+     FROM audit_events WHERE action='audit.pruned' AND seq > $1 AND {METADATA}->>'throughSeq' IS NOT NULL \
+     ORDER BY seq DESC LIMIT 1"
+  ))
   .bind(pruned_seq)
   .fetch_optional(&mut *connection)
   .await?;

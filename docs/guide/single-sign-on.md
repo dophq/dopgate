@@ -214,7 +214,7 @@ The browser comes back to your `redirectUrl` with `?error=` and one of these rea
 | `cancelled` | The user cancelled at the provider. |
 | `failed` | The provider refused the code, or its answer failed a check. |
 | `provider_unavailable` | The provider is off, can't be reached, or its secret can't be read. |
-| `expired` | The sign-in took more than 10 minutes, or the callback opened in another browser. |
+| `expired` | The sign-in took more than 10 minutes, or the callback opened in another browser. The audit log tells the two apart. |
 | `email_unverified` | The provider didn't confirm the email, or GitHub has no verified primary email. |
 | `domain_not_allowed` | The email isn't on one of the provider's allowed domains. |
 | `account_not_found` | No account has this email, and the provider creates none. |

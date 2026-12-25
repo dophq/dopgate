@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as adminApi from "~/services/admin.api";
 import { mountController, settle } from "~/tests/mount-controller";
 import { apiError, signInAs, signInsFixture } from "~/tests/fixtures";
@@ -62,6 +62,17 @@ describe("useSignInActivityController", () => {
     await settle();
     expect(replace).toHaveBeenCalledWith({ query: { range: "6m" } });
     expect(rangesAsked()).toEqual(["3m", "6m"]);
+  });
+
+  it("doesn't count again when the tab comes back", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    mountController(useSignInActivityController);
+    await vi.advanceTimersByTimeAsync(300_000);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rangesAsked()).toEqual(["3m"]);
   });
 
   it("loads the same range again after an error", async () => {

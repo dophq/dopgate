@@ -70,6 +70,8 @@ Every migration, in the order it is applied:
 20261109140053_agents              agent accounts and their dga_ tokens
 20261127233614_sso_multi_provider  several providers: allowed domains, links per provider, tickets and tests
 20261127233615_session_sso_provider the provider a session came through
+20261225074905_audit_events_changes_idx finds the latest changes without reading the whole log
+20261225074906_sso_provider_off_reason why a provider was last turned off
 ```
 
 Tables for later features, such as MFA factors, arrive with those features in

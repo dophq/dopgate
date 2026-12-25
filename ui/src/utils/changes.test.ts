@@ -70,6 +70,16 @@ describe("describeChange", () => {
     );
   });
 
+  it.each([
+    ["admin.email_changed", "changed their email"],
+    ["admin.password_changed", "changed their password"],
+    ["admin.profile_updated", "edited their profile"],
+  ])("says what an admin did to their own account: %s", (action, deed) => {
+    expect(describeChange(change({ action, subject: "lee@acme.dev" }))).toBe(
+      `lee@acme.dev ${deed}`,
+    );
+  });
+
   it("falls back to the action's name for one it doesn't know", () => {
     expect(describeChange(change({ action: "backup.restored" }))).toContain(
       "backup.restored",

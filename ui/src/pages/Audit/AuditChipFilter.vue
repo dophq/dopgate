@@ -57,7 +57,10 @@ function pick(picked: string, close: () => void): void {
       <XIcon class="h-3.5 w-3.5" />
     </button>
   </span>
-  <DgMenu v-else align="start">
+  <DgMenu
+    v-else
+    align="start"
+    :dialog-label="options.length === 0 ? searchLabel : undefined">
     <template #trigger="{ toggle, attrs }">
       <button
         type="button"

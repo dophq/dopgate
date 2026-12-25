@@ -1,7 +1,7 @@
 // Sign-ins over months: how many, how, why they fail, and at what hours.
 import type { Page } from "@playwright/test";
 import { about, expect, PASSWORD, step, test, useServer } from "../harness/index.ts";
-import { openAs } from "../harness/helpers.ts";
+import { openAs, slideFinger } from "../harness/helpers.ts";
 
 const app = useServer();
 
@@ -83,6 +83,13 @@ test(
       await expect(reasons).toContainText(/Wrong password\s*5\s*71%/);
       await expect(reasons).toContainText(/Account locked\s*2\s*29%/);
     });
+    await step("The grid is seven rows of 22px with 3px between them", async () => {
+      expect((await grid.boundingBox())!.height).toBe(7 * 22 + 6 * 3);
+      await grid.focus();
+      await expect(page.getByTestId("hours-tooltip")).toBeVisible();
+      expect((await grid.boundingBox())!.height).toBe(7 * 22 + 6 * 3);
+      await grid.blur();
+    });
     await step("The keyboard starts on the busiest hour and moves by hours and days", async () => {
       await grid.focus();
       const busiest = await square(page);
@@ -98,6 +105,7 @@ test(
       expect(await square(page)).toMatch(/^Tuesday, 01:00 to 02:00/);
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("hours-tooltip")).toHaveCount(0);
+      await expect(grid).not.toHaveCSS("outline-style", "none");
     });
     await step("Failed counts failures, and the mouse shows both numbers", async () => {
       await hours.getByRole("radio", { name: "Failed" }).click();
@@ -143,3 +151,91 @@ test(
     });
   },
 );
+
+test(
+  "a range the audit log only covers in part says since when it was quiet",
+  {
+    tag: ["@activity", "@console"],
+    annotation: about(
+      "The server's answer is replaced with 3 months without a sign-in, in which the audit log starts later than the first week. The page names that day and says there are no records before it.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    await app.user("dee");
+    await page.route("**/overview/sign-ins?*", async (route) => {
+      const real = await route.fetch();
+      const body = await real.json();
+      const bars = body.data.bars.map((bar: { start: string }) => ({
+        start: bar.start,
+        signedIn: 0,
+        failed: 0,
+      }));
+      const recordsFrom = `${bars[5].start}T12:00:00Z`;
+      await route.fulfill({
+        response: real,
+        json: { ...body, data: { ...body.data, bars, signedIn: 0, failed: 0, recordsFrom } },
+      });
+    });
+    await step("The page names the day the records start", async () => {
+      await openAs(page, root, "/dashboard/sign-ins");
+      await expect(page.getByTestId("activity-sign-ins")).toContainText(
+        /No sign-ins since \w+ \d+(, \d+)?\.\s+There are no records before that\./,
+      );
+    });
+  },
+);
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test(
+    "the numbers of an hour go away when a finger taps elsewhere or scrolls",
+    {
+      tag: ["@activity", "@console"],
+      annotation: about(
+        "The server's answer is replaced with enough sign-ins to show the Busy hours grid. A finger slides from the middle of Thursday to 17:00 and lifts, and the numbers of that hour stay up. A tap on the panel's title closes them, and a finger that scrolls the page from the grid leaves none behind.",
+      ),
+    },
+    async ({ page }) => {
+      const root = await app.root();
+      await app.user("eli");
+      await page.route("**/overview/sign-ins?*", async (route) => {
+        const real = await route.fetch();
+        const body = await real.json();
+        const hours = Array.from({ length: 7 * 24 }, (_, index) => ({
+          weekday: Math.floor(index / 24) + 1,
+          hour: index % 24,
+          signedIn: 10,
+          failed: 1,
+        }));
+        await route.fulfill({
+          response: real,
+          json: { ...body, data: { ...body.data, signedIn: 1680, failed: 168, hours } },
+        });
+      });
+      const grid = page.getByTestId("hours-grid");
+      const tooltip = page.getByTestId("hours-tooltip");
+      await page.setViewportSize({ width: 390, height: 600 });
+      await openAs(page, root, "/dashboard/sign-ins");
+      await grid.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await step("Slide along the grid, and the numbers follow and stay", async () => {
+        const width = (await grid.boundingBox())!.width;
+        await slideFinger(grid, (width * 5.5) / 24, 0);
+        await expect(tooltip).toBeVisible();
+        expect(await square(page)).toMatch(/^Thursday, 17:00 to 18:00/);
+      });
+      await step("Tap somewhere else", async () => {
+        await page.getByTestId("busy-hours").getByRole("heading", { name: "Busy hours" }).tap();
+        await expect(tooltip).toHaveCount(0);
+      });
+      await step("Scroll the page with a finger on the grid", async () => {
+        const before = await page.evaluate(() => scrollY);
+        // The middle of the whole grid is a gap between two hours.
+        await slideFinger(grid.locator('[aria-label^="Thursday, 12:00"]'), 0, 120);
+        await expect.poll(() => page.evaluate(() => scrollY)).not.toBe(before);
+        await expect(tooltip).toHaveCount(0);
+      });
+    },
+  );
+});

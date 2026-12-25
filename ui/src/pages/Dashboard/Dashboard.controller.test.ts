@@ -1,4 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import * as adminApi from "~/services/admin.api";
 import type { Overview } from "~/services/types";
 import { useInvalidate } from "~/queries/invalidate";
@@ -11,6 +19,10 @@ vi.mock("~/services/admin.api");
 beforeEach(() => {
   vi.clearAllMocks();
   signInAs();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 async function mountWith(overrides: Partial<Overview> = {}) {
@@ -63,7 +75,7 @@ describe("useDashboardController", () => {
 
   it.each([
     [1132, 2481, "46% of users"],
-    [3, 2481, "Under 1% of users"],
+    [3, 2481, "<1% of users"],
     [0, 0, "0% of users"],
   ])("gives %i active of %i users as a share", async (active, total, text) => {
     const c = await mountWith({
@@ -98,6 +110,62 @@ describe("useDashboardController", () => {
     await c.reload();
     expect(c.loadError.value).toBeNull();
     expect(c.overview.value?.users.total).toBe(2481);
+  });
+
+  it("keeps the numbers and says they may be old when a refresh fails", async () => {
+    const c = await mountWith();
+    expect(c.outdated.value).toBe(false);
+    vi.mocked(adminApi.fetchOverview).mockRejectedValueOnce(
+      apiError(500, "INTERNAL_ERROR"),
+    );
+    await c.reload();
+    expect([c.outdated.value, c.loadError.value]).toEqual([true, null]);
+    expect(c.overview.value?.users.total).toBe(2481);
+
+    await c.reload();
+    expect(c.outdated.value).toBe(false);
+  });
+
+  it("reads again every minute, and moves on to the next day", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 24, 23, 59, 30) });
+    vi.mocked(adminApi.fetchOverview).mockResolvedValue(overviewFixture());
+    const { controller: c } = mountController(useDashboardController);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.subtitle.value).toBe("Thursday, December 24");
+
+    vi.mocked(adminApi.fetchOverview).mockResolvedValue(
+      overviewFixture({ agents: { total: 39, used: 31, idle: [] } }),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(c.subtitle.value).toBe("Friday, December 25");
+    expect(c.overview.value?.agents.total).toBe(39);
+  });
+
+  it("stops reading while the page is hidden, and starts when it's back", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 24, 23, 58) });
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    onTestFinished(() => hidden.mockRestore());
+    const show = (visible: boolean) => {
+      hidden.mockReturnValue(!visible);
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    vi.mocked(adminApi.fetchOverview).mockResolvedValue(overviewFixture());
+    const { controller: c } = mountController(useDashboardController);
+    show(false);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(adminApi.fetchOverview).toHaveBeenCalledTimes(1);
+
+    show(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(adminApi.fetchOverview).toHaveBeenCalledTimes(2);
+    expect(c.subtitle.value).toBe("Friday, December 25");
+  });
+
+  it("asks for the email password again when the saved one can't be read", async () => {
+    const c = await mountWith(newServer());
+    expect(c.steps.value[1]?.text).toBe(
+      "The saved password for smtp.acme.dev can't be read. Enter it again.",
+    );
   });
 
   it("asks again after a write anywhere in the console", async () => {

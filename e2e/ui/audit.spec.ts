@@ -221,7 +221,10 @@ test(
     const ivy = await app.user("ivy");
     const filterAddress = async (address: string) => {
       await page.getByRole("button", { name: "IP address", exact: true }).click();
-      const box = page.getByLabel("Filter by IP address");
+      // The panel holds only a field, so it's a dialog and not a menu.
+      const box = page
+        .getByRole("dialog", { name: "Filter by IP address" })
+        .getByRole("searchbox", { name: "Filter by IP address" });
       await box.fill(address);
       await box.press("Enter");
     };
@@ -351,7 +354,7 @@ test(
     await step("Change one sealed record directly in the database", async () => {
       const rows = await query<{ seq: string; id: string; resource_id: string }>(
         app.server.schema,
-        "SELECT seq::text, id, resource_id FROM audit_events WHERE seq IS NOT NULL AND action = 'user.created' ORDER BY seq DESC LIMIT 1",
+        "SELECT seq::text, id, resource_id FROM audit_events WHERE seq IS NOT NULL AND action = 'user.created' ORDER BY audit_events.seq DESC LIMIT 1",
       );
       victim = rows[0];
       expect(victim).toBeDefined();

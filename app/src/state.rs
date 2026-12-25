@@ -5,8 +5,8 @@ use tokio::sync::Mutex;
 use crate::{
   config::ServerConfig,
   services::{
-    db::DbClient, keys::KeyStore, leaked_passwords::LeakedPasswords, limits::Limits,
-    oidc::OidcCache, rate_limit::RateLimiter,
+    counting::Counting, db::DbClient, keys::KeyStore, leaked_passwords::LeakedPasswords,
+    limits::Limits, oidc::OidcCache, rate_limit::RateLimiter,
   },
 };
 
@@ -27,6 +27,8 @@ pub struct AppState {
   /// The keys that sign and verify access tokens.
   pub keys: KeyStore,
   pub oidc: OidcCache,
+  /// Holds back the sign-in counts of the dashboard.
+  pub counting: Counting,
   /// Looks new passwords up in a list of passwords known from breaches.
   pub leaked_passwords: LeakedPasswords,
   pub started_at: std::time::Instant,

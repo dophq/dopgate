@@ -17,8 +17,10 @@ const {
   subtitle,
   tiles,
   attention,
+  attentionCount,
   steps,
   loadError,
+  outdated,
   reload,
 } = useDashboardController();
 </script>
@@ -27,6 +29,14 @@ const {
   <DashboardLayout>
     <div class="page-width flex flex-col gap-5 py-6 lg:py-8">
       <PageHeader title="Dashboard" :subtitle="subtitle" />
+
+      <DgAlert v-if="outdated" tone="warn" title="Couldn't refresh">
+        <div
+          class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          These numbers may be old.
+          <DgButton size="sm" @click="reload">Try again</DgButton>
+        </div>
+      </DgAlert>
 
       <div v-if="loadError" class="flex flex-col items-start gap-5">
         <DgAlert class="w-full" title="Couldn't load the dashboard">
@@ -42,7 +52,8 @@ const {
           <GetStartedCard :steps="steps" />
           <AttentionCard
             v-if="attention && attention.length > 0"
-            :rows="attention" />
+            :rows="attention"
+            v-bind="attentionCount" />
           <ChangesCard :changes="overview.changes" />
         </div>
         <ServerCard :server="overview.server" />
@@ -50,7 +61,7 @@ const {
 
       <template v-else>
         <StatTiles :tiles="tiles" />
-        <AttentionCard :rows="attention" />
+        <AttentionCard :rows="attention" v-bind="attentionCount" />
         <SignInsCard />
         <div
           class="grid gap-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_265px_265px]">

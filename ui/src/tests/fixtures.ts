@@ -128,6 +128,12 @@ export function overviewFixture(overrides: Partial<Overview> = {}): Overview {
     },
     agents: { total: 38, used: 31, idle: [] },
     attention: [],
+    attentionTotals: {
+      addressFailures: 0,
+      adminLocked: 0,
+      agentTokenRejected: 0,
+      providerOff: 0,
+    },
     changes: [],
     server: {
       version: "0.1.2",

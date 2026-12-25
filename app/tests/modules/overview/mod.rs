@@ -20,6 +20,13 @@ async fn overview(app: &TestApp) -> Overview {
   service::overview(&app.state, Utc::now()).await.unwrap()
 }
 
+/// An instant Postgres stores exactly: it keeps microseconds.
+fn whole_micros(time: DateTime<Utc>) -> DateTime<Utc> {
+  DateTime::from_timestamp_micros(time.timestamp_micros()).unwrap()
+}
+
+const MOMENT: TimeDelta = TimeDelta::microseconds(1);
+
 fn days_ago(days: i64) -> DateTime<Utc> {
   Utc::now() - TimeDelta::days(days)
 }
@@ -122,13 +129,15 @@ async fn record(
 #[tokio::test]
 async fn user_totals_look_back_seven_days_for_what_is_new() {
   let app = TestApp::new().await;
-  insert_user(&app, "old", days_ago(8), true).await;
-  insert_user(&app, "old_unverified", days_ago(8), false).await;
-  insert_user(&app, "new", days_ago(6), true).await;
-  insert_user(&app, "new_unverified", days_ago(6), false).await;
+  let now = whole_micros(Utc::now());
+  let limit = now - TimeDelta::days(7);
+  insert_user(&app, "old", limit - MOMENT, true).await;
+  insert_user(&app, "old_unverified", limit - MOMENT, false).await;
+  insert_user(&app, "new", limit, true).await;
+  insert_user(&app, "new_unverified", limit, false).await;
   insert_user(&app, "newer_unverified", days_ago(1), false).await;
 
-  let users = overview(&app).await.users;
+  let users = service::overview(&app.state, now).await.unwrap().users;
   assert_eq!(
     (
       users.total,
@@ -148,31 +157,42 @@ async fn a_user_is_active_once_however_many_sessions_they_used() {
   }
   insert_session(&app, "ses_1", "twice", days_ago(1), false).await;
   insert_session(&app, "ses_2", "twice", days_ago(2), false).await;
-  insert_session(&app, "ses_3", "signed_out", days_ago(6), true).await;
-  insert_session(&app, "ses_4", "away", days_ago(8), false).await;
+  let now = whole_micros(Utc::now());
+  let limit = now - TimeDelta::days(7);
+  insert_session(&app, "ses_3", "signed_out", limit, true).await;
+  insert_session(&app, "ses_4", "away", limit - MOMENT, false).await;
 
-  assert_eq!(overview(&app).await.users.active, 2);
+  let users = service::overview(&app.state, now).await.unwrap().users;
+  assert_eq!(users.active, 2);
 }
 
 #[tokio::test]
 async fn idle_agents_are_old_active_and_unused_for_thirty_days() {
   let app = TestApp::new().await;
   app.root_token().await;
-  insert_agent(&app, "idle", days_ago(90), Some(days_ago(31)), "active").await;
-  insert_agent(&app, "never", days_ago(31), None, "active").await;
-  insert_agent(&app, "just-made", days_ago(29), None, "active").await;
-  insert_agent(&app, "in-use", days_ago(90), Some(days_ago(29)), "active").await;
-  insert_agent(&app, "turned-off", days_ago(90), None, "disabled").await;
-  insert_agent(&app, "this-week", days_ago(90), Some(days_ago(6)), "active").await;
+  let now = whole_micros(Utc::now());
+  let month = now - TimeDelta::days(30);
+  let week = now - TimeDelta::days(7);
+  for (name, created_at, last_used_at, status) in [
+    ("idle", days_ago(90), Some(month - MOMENT), "active"),
+    ("never", month - MOMENT, None, "active"),
+    ("just-made", month, None, "active"),
+    ("in-use", days_ago(90), Some(month), "active"),
+    ("turned-off", days_ago(90), None, "disabled"),
+    ("last-week", days_ago(90), Some(week - MOMENT), "active"),
+    ("this-week", days_ago(90), Some(week), "active"),
+  ] {
+    insert_agent(&app, name, created_at, last_used_at, status).await;
+  }
 
-  let agents = overview(&app).await.agents;
+  let agents = service::overview(&app.state, now).await.unwrap().agents;
   let idle: Vec<&str> = agents
     .idle
     .iter()
     .map(|agent| agent.name.as_str())
     .collect();
   assert_eq!(idle, ["never", "idle"]);
-  assert_eq!((agents.total, agents.used), (6, 1));
+  assert_eq!((agents.total, agents.used), (7, 1));
 }
 
 #[tokio::test]
@@ -315,6 +335,124 @@ async fn a_change_names_what_it_changed_even_after_a_delete() {
   );
 }
 
+/// These records hold no name, only the ID of the row.
+#[tokio::test]
+async fn a_change_takes_the_name_from_the_row_it_points_to() {
+  let app = TestApp::new().await;
+  let root = app.root_token().await;
+  let lee = app.create_admin(&root, "lee@example.com").await;
+  insert_agent(&app, "billing-sync", days_ago(1), None, "active").await;
+  sqlx::query(
+    "INSERT INTO sso_providers(id,preset,display_name,issuer,client_id,client_secret,created_at,updated_at) \
+     VALUES('sso_1','google','Google','https://accounts.google.com','id','secret',now(),now())",
+  )
+  .execute(app.state.db.pool())
+  .await
+  .unwrap();
+  for (seconds, action, resource) in [
+    (1, "admin.updated", ("admin", lee.as_str())),
+    (2, "agent.updated", ("agent", "agt_billing-sync")),
+    (3, "sso_provider.updated", ("sso_provider", "sso_1")),
+  ] {
+    record(
+      &app,
+      Record {
+        action,
+        actor: ("root", ROOT_EMAIL),
+        resource,
+        metadata: json!({}),
+        at: Utc::now() + TimeDelta::seconds(seconds),
+        ..Record::default()
+      },
+    )
+    .await;
+  }
+
+  let changes = overview(&app).await.changes;
+  let subjects: Vec<Option<&str>> = changes
+    .iter()
+    .take(3)
+    .map(|change| change.subject.as_deref())
+    .collect();
+  assert_eq!(
+    subjects,
+    [
+      Some("Google"),
+      Some("billing-sync"),
+      Some("lee@example.com")
+    ]
+  );
+}
+
+/// A changed root email or password is what a takeover looks like.
+#[tokio::test]
+async fn an_admin_changing_their_own_account_is_a_change() {
+  let app = TestApp::new().await;
+  let actions = [
+    "admin.email_changed",
+    "admin.password_changed",
+    "admin.profile_updated",
+  ];
+  for action in actions {
+    record(
+      &app,
+      Record {
+        action,
+        actor: ("root", ROOT_EMAIL),
+        resource: ("admin", "adm_1"),
+        metadata: json!({}),
+        at: Utc::now(),
+        ..Record::default()
+      },
+    )
+    .await;
+  }
+  let mut seen: Vec<String> = overview(&app)
+    .await
+    .changes
+    .into_iter()
+    .map(|change| change.action)
+    .collect();
+  seen.sort();
+  assert_eq!(seen, actions);
+}
+
+/// `\u0000` is valid JSON that Postgres refuses to read as jsonb, and a
+/// record that holds one can't be corrected.
+#[tokio::test]
+async fn a_record_with_a_nul_character_breaks_no_page() {
+  let app = TestApp::new().await;
+  let root = app.root_token().await;
+  for (action, actor) in [
+    ("settings.updated", ("root", ROOT_EMAIL)),
+    ("user.sign_in_failed", ("user", "ana@example.com")),
+    ("agent.token_rejected", ("anonymous", "token")),
+    ("session.refresh_reused", ("anonymous", "refresh")),
+  ] {
+    record(
+      &app,
+      Record {
+        action,
+        actor,
+        address: Some("203.0.113.50"),
+        metadata: json!({ "reason": "a\u{0}b", "lastFour": "abc\u{0}", "accountId": "\u{0}" }),
+        at: Utc::now(),
+        ..Record::default()
+      },
+    )
+    .await;
+  }
+  for path in [
+    "/api/v1/admin/overview",
+    "/api/v1/admin/overview/sign-ins",
+    "/api/v1/admin/audit-events",
+    "/api/v1/admin/audit-events/verify",
+  ] {
+    let (status, body) = app.request_with(Method::GET, path, None, Some(&root)).await;
+    assert_eq!(status, StatusCode::OK, "{path}: {body}");
+  }
+}
+
 #[tokio::test]
 async fn a_settings_change_lists_its_sections() {
   let app = TestApp::new().await;
@@ -375,6 +513,20 @@ async fn each_setup_step_is_done_on_its_own() {
 }
 
 #[tokio::test]
+async fn the_first_sign_in_stays_done_when_that_user_is_deleted() {
+  let app = TestApp::new().await;
+  let root = app.root_token().await;
+  let ana = app.create_user(&root, "ana@example.com").await;
+  app.login("ana@example.com", PASSWORD).await;
+  let path = format!("/api/v1/admin/users/{ana}");
+  let (status, body) = app
+    .request_with(Method::DELETE, &path, None, Some(&root))
+    .await;
+  assert!(status.is_success(), "{status} {body}");
+  assert!(overview(&app).await.setup.first_sign_in);
+}
+
+#[tokio::test]
 async fn server_details_follow_the_settings() {
   let app = TestApp::new().await;
   let root = app.root_token().await;
@@ -419,18 +571,22 @@ async fn the_email_server_comes_from_the_server_config_when_it_names_one() {
   );
 }
 
-/// Reading the saved password fails after the service key changed. The
-/// dashboard only needs the host.
+/// Reading the saved password fails after the service key changed, and then
+/// every send fails too.
 #[tokio::test]
-async fn an_unreadable_smtp_password_does_not_break_the_overview() {
+async fn email_is_not_ready_when_the_smtp_password_cannot_be_read() {
   let app = TestApp::new().await;
   sqlx::query("INSERT INTO settings(key,value,updated_at) VALUES('smtp',$1,now())")
     .bind(json!({ "host": "smtp.example.com", "password": "sealed with another key" }))
     .execute(app.state.db.pool())
     .await
     .unwrap();
+  let overview = overview(&app).await;
   assert_eq!(
-    overview(&app).await.server.email_server.as_deref(),
-    Some("smtp.example.com")
+    (
+      overview.server.email_server.as_deref(),
+      overview.setup.email_ready
+    ),
+    (Some("smtp.example.com"), false)
   );
 }

@@ -3,7 +3,7 @@ import { BotIcon } from "~/assets/icons";
 import ArrowLink from "~/components/app/ArrowLink.vue";
 import PanelCard from "~/components/app/PanelCard.vue";
 import type { IdleAgent } from "~/services/types";
-import { daysSince, formatCount } from "~/utils/format";
+import { lastUsed } from "./facts";
 import SkeletonRows from "./SkeletonRows.vue";
 
 /**
@@ -35,11 +35,7 @@ defineProps<{ agents: IdleAgent[] | null }>();
           {{ agent.name }}
         </RouterLink>
         <span class="shrink-0 text-ink-muted">
-          {{
-            agent.lastUsedAt
-              ? `${formatCount(daysSince(agent.lastUsedAt), "day")} ago`
-              : "Never used"
-          }}
+          {{ lastUsed(agent) }}
         </span>
       </li>
     </ul>

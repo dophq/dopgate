@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  computed,
   nextTick,
   onBeforeUnmount,
   provide,
@@ -25,6 +26,9 @@ import { menuCloseKey } from "./menu";
  * it into the items. `matchWidth` sizes
  * the list to its trigger, for a picker. Presentation-only: items report
  * what was picked.
+ *
+ * A menu has to hold items. For a panel with only a field, pass its name as
+ * `dialogLabel` and screen readers get a dialog.
  */
 const props = withDefaults(
   defineProps<{
@@ -33,10 +37,19 @@ const props = withDefaults(
     align?: "start" | "end";
     /** Make the list as wide as the trigger. */
     matchWidth?: boolean;
+    dialogLabel?: string;
   }>(),
-  { label: "More actions", align: "end", matchWidth: false },
+  {
+    label: "More actions",
+    align: "end",
+    matchWidth: false,
+    dialogLabel: undefined,
+  },
 );
 
+const popup = computed<"dialog" | "menu">(() =>
+  props.dialogLabel ? "dialog" : "menu",
+);
 const menuId = useId();
 const open = ref(false);
 const anchor = ref<HTMLElement | null>(null);
@@ -183,7 +196,7 @@ provide(menuCloseKey, () => close(true));
       :open="open"
       :toggle="toggle"
       :attrs="{
-        'aria-haspopup': 'menu' as const,
+        'aria-haspopup': popup,
         'aria-expanded': open,
         'aria-controls': open ? menuId : undefined,
       }">
@@ -193,7 +206,7 @@ provide(menuCloseKey, () => close(true));
         :class="open ? 'bg-raised text-ink-strong' : ''"
         :aria-label="label"
         :title="label"
-        aria-haspopup="menu"
+        :aria-haspopup="popup"
         :aria-expanded="open"
         :aria-controls="open ? menuId : undefined"
         @click="toggle">
@@ -209,7 +222,8 @@ provide(menuCloseKey, () => close(true));
       class="fixed z-40 flex max-h-[min(24rem,70vh)] min-w-48 flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-card border border-line bg-panel p-1 shadow-xl"
       :class="matchWidth ? '' : 'max-w-[min(20rem,calc(100vw-1rem))]'"
       :style="position"
-      role="menu"
+      :role="popup"
+      :aria-label="dialogLabel"
       data-testid="menu">
       <slot :close="close" />
     </div>

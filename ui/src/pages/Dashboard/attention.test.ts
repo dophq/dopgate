@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Attention } from "~/services/types";
-import { describeAttention } from "./attention";
+import type { Attention, AttentionTotals } from "~/services/types";
+import { countAttention, describeAttention } from "./attention";
 
 const NOW = new Date("2026-12-24T12:00:00Z");
 const row = (item: Attention) => describeAttention(item, NOW);
@@ -13,19 +13,21 @@ const failures = (
     address: "203.0.113.50",
     count: 64,
     accounts: 12,
+    admins: 0,
     locked: 3,
     ...overrides,
   });
 
 describe("describeAttention", () => {
   it.each<[Attention, unknown]>([
-    [{ kind: "email_off" }, { name: "settings" }],
+    [{ kind: "email_off", emailServer: null }, { name: "settings" }],
     [
       {
         kind: "address_failures",
         address: "203.0.113.50",
         count: 20,
         accounts: 1,
+        admins: 0,
         locked: 0,
       },
       {
@@ -82,6 +84,28 @@ describe("describeAttention", () => {
     );
   });
 
+  it.each([
+    [2, "tried 2 admin accounts in", { action: "admin.sign_in_failed" }],
+    [3, "tried 3 accounts, 2 of them admins, in", {}],
+  ])(
+    "shows every try when 2 of %i accounts were admins",
+    (accounts, text, action) => {
+      const { text: said, link } = failures({ accounts, admins: 2 });
+      expect(said).toContain(text);
+      expect(link.to).toEqual({
+        name: "audit",
+        query: { ...action, ipAddress: "203.0.113.50" },
+      });
+    },
+  );
+
+  it.each([
+    [null, "No email server is set up"],
+    ["smtp.acme.dev", "The saved password for smtp.acme.dev can't be read."],
+  ])("says why emails aren't going out with %s", (emailServer, text) => {
+    expect(row({ kind: "email_off", emailServer }).text).toContain(text);
+  });
+
   it("leaves locks out when no account it tried is locked", () => {
     expect(failures({ locked: 0 }).text).toBe(
       "203.0.113.50 tried 12 accounts in the last 24 hours.",
@@ -135,5 +159,38 @@ describe("describeAttention", () => {
     expect(locked.text).toBe(
       "lee@acme.dev had 5 wrong passwords in a row. It unlocks in 12 minutes.",
     );
+  });
+});
+
+describe("countAttention", () => {
+  const totals = (some: Partial<AttentionTotals> = {}): AttentionTotals => ({
+    addressFailures: 0,
+    adminLocked: 0,
+    agentTokenRejected: 0,
+    providerOff: 0,
+    ...some,
+  });
+  const providers = ["GitHub", "Google", "Okta"].map((name): Attention => ({
+    kind: "provider_off",
+    id: name,
+    name,
+  }));
+
+  it("counts what the list leaves out and names it", () => {
+    expect(countAttention(providers, totals({ providerOff: 5 }))).toEqual({
+      count: 5,
+      more: ["2 more sign-in providers that are off"],
+    });
+  });
+
+  it("adds no line for a kind that is listed whole", () => {
+    const listed: Attention[] = [
+      { kind: "email_off", emailServer: null },
+      ...providers,
+    ];
+    expect(countAttention(listed, totals({ providerOff: 3 }))).toEqual({
+      count: 4,
+      more: [],
+    });
   });
 });

@@ -58,6 +58,9 @@ const { range, options, activity, subtitle, switching, loadError, reload } =
             v-else-if="activity.empty"
             class="px-4 py-4 text-sm text-ink-muted sm:px-5">
             No sign-ins {{ activity.during }}.
+            <template v-if="activity.recordsStartLate">
+              There are no records before that.
+            </template>
           </p>
           <SignInBars
             v-else
@@ -125,8 +128,9 @@ const { range, options, activity, subtitle, switching, loadError, reload } =
                   :items="activity.reasons"
                   :total="activity.failed" />
                 <p class="mt-4">
-                  Wrong emailed codes and emails with no account aren't
-                  recorded, so they aren't counted.
+                  Wrong emailed codes, emails with no account and tries on an
+                  account that is turned off aren't recorded, so they aren't
+                  counted.
                 </p>
               </template>
             </div>

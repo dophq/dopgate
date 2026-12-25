@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { signInsFixture } from "~/tests/fixtures";
 import {
   axisTop,
+  axisTops,
   chartBars,
   coveredDays,
+  coveredTime,
+  daySpan,
   methodShares,
   percentOf,
   reasonShares,
@@ -43,7 +46,17 @@ const christmasEve = new Date(2026, 11, 24, 10);
 const localTime = (month: number, day: number, hour: number) =>
   new Date(2026, month - 1, day, hour).toISOString();
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("chartBars", () => {
+  it("names a day the same west of UTC, where its UTC midnight is the day before", () => {
+    vi.stubEnv("TZ", "America/New_York");
+    const [bar] = chartBars("7d", signInsFixture());
+    expect([bar?.label, bar?.title]).toEqual(["Fri", "Friday, December 18"]);
+  });
+
   it("names a week's bars by weekday, and the last one Today", () => {
     const bars = chartBars("7d", signInsFixture());
     expect(bars.map((bar) => bar.label)).toEqual([
@@ -176,6 +189,37 @@ describe("chartBars", () => {
   });
 });
 
+describe("daySpan", () => {
+  const start = new Date(2026, 11, 21);
+
+  it.each([
+    ["en-US", 24, "December 21 to 24"],
+    ["en-GB", 24, "21 to 24 December"],
+    ["ja-JP", 24, "12月21日 to 12月24日"],
+    ["en-GB", 21, "21 December"],
+  ])("in %s names December 21 to %i", (locale, day, text) => {
+    expect(daySpan(start, new Date(2026, 11, day), locale)).toBe(text);
+  });
+});
+
+describe("coveredTime", () => {
+  const { bars } = signInsFixture();
+
+  it.each([
+    ["before the range", localTime(12, 1, 9), "in the last 7 days", false],
+    ["inside the range", localTime(12, 20, 9), "since December 20", true],
+    ["nowhere", null, "in the last 7 days", false],
+  ])(
+    "with records that start %s",
+    (_, recordsFrom, during, recordsStartLate) => {
+      expect(coveredTime("7d", { bars, recordsFrom }, christmasEve)).toEqual({
+        during,
+        recordsStartLate,
+      });
+    },
+  );
+});
+
 describe("coveredDays", () => {
   it("runs from the first bar to today", () => {
     const bars = barsFrom(mondays(13));
@@ -206,6 +250,22 @@ describe("axisTop", () => {
     [3200, 4000],
   ])("ends the axis for %i at %i", (max, top) => {
     expect(axisTop(max)).toBe(top);
+  });
+});
+
+describe("axisTops", () => {
+  it("keeps three failures low next to thousands of sign-ins", () => {
+    expect(axisTops([{ signedIn: 3200, failed: 3 }])).toEqual({
+      signedIn: 4000,
+      failed: 400,
+    });
+  });
+
+  it("makes room for more failures than a tenth", () => {
+    expect(axisTops([{ signedIn: 10, failed: 71 }])).toEqual({
+      signedIn: 10,
+      failed: 80,
+    });
   });
 });
 
@@ -278,6 +338,12 @@ describe("methodShares", () => {
 
 describe("reasonShares", () => {
   const reason = (name: string, count: number) => ({ reason: name, count });
+
+  it("says a sign-in that came back elsewhere finished in another browser", () => {
+    expect(reasonShares([reason("browser_mismatch", 3)])[0]?.label).toBe(
+      "Single sign-on: finished in another browser",
+    );
+  });
 
   it("adds up what comes after the five most common reasons", () => {
     const shares = reasonShares([

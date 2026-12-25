@@ -43,6 +43,11 @@ pub fn generate(prefix: &str) -> anyhow::Result<String> {
   Ok(format!("{prefix}{}", URL_SAFE_NO_PAD.encode(bytes)))
 }
 
+/// Whether [`generate`] can put this byte after the prefix.
+pub fn is_token_byte(byte: u8) -> bool {
+  byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
+}
+
 pub fn hash(value: &str) -> Vec<u8> {
   Sha256::digest(value.as_bytes()).to_vec()
 }

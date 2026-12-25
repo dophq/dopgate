@@ -81,6 +81,12 @@ function deed({ action, actor, subject, sections }: Change): string {
       return `added ${admin}`;
     case "admin.updated":
       return `edited ${admin}`;
+    case "admin.email_changed":
+      return "changed their email";
+    case "admin.password_changed":
+      return "changed their password";
+    case "admin.profile_updated":
+      return "edited their profile";
     case "admin.disabled":
       return `turned off ${admin}`;
     case "admin.enabled":

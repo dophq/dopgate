@@ -85,6 +85,27 @@ export function useAuditController() {
     void router.replace({ query });
   });
 
+  // A link to this page, such as the one in the sidebar, only changes the
+  // address. Another page's address says nothing about the filters.
+  watch(
+    () =>
+      route.name === "audit"
+        ? FILTER_KEYS.map((key) => queryText(route.query[key]))
+        : null,
+    (next) => {
+      if (
+        !next ||
+        FILTER_KEYS.every((key, i) => next[i] === filters.value[key])
+      )
+        return;
+      const [nextAction = "", nextActor = "", nextAddress = ""] = next;
+      action.value = nextAction;
+      actor.value = nextActor;
+      actorQuery.value = nextActor;
+      ipAddress.value = nextAddress;
+    },
+  );
+
   const feed = useInfiniteQuery(() => ({
     ...auditEventsQuery(filters.value),
     placeholderData: (previous) => previous,

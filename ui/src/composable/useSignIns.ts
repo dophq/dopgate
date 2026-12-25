@@ -6,9 +6,9 @@ import {
   browserTimeZone,
   chartBars,
   coveredDays,
+  coveredTime,
   methodShares,
   previousLabel,
-  RANGE_LABELS,
 } from "~/utils/signIns";
 import { signInsQuery } from "~/queries/admin";
 
@@ -32,8 +32,7 @@ export function useSignIns(range: Ref<SignInRange>) {
       covered: coveredDays(data),
       methods: methodShares(data.methods),
       before: previousLabel(data.range),
-      /** "in the last 3 months", for the lines that say there is nothing. */
-      during: `in the last ${RANGE_LABELS[data.range]}`,
+      ...coveredTime(data.range, data),
       empty: data.signedIn + data.failed === 0,
     };
   });

@@ -62,6 +62,17 @@ describe("shader", () => {
     expect([90, 190, 290, 390, 90_000].map(shade)).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it("tells the other hours apart after an attack of three hours", () => {
+    const shade = shader([...steady, 90_000, 90_000, 90_000]);
+    expect([90, 390, 90_000].map(shade)).toEqual([1, 4, 5]);
+  });
+
+  it("doesn't call every working hour far above usual when nights are quiet", () => {
+    const nights = Array.from({ length: 100 }, () => 5);
+    const days = Array.from({ length: 68 }, () => 100);
+    expect([5, 100].map(shader([...nights, ...days]))).toEqual([1, 4]);
+  });
+
   it("isn't fooled by a spike among only a few busy hours", () => {
     expect([10, 64].map(shader([8, 10, 64]))).toEqual([4, 5]);
   });

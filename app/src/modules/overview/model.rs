@@ -8,8 +8,10 @@ use utoipa::{IntoParams, ToSchema};
 pub struct Overview {
   pub users: UserTotals,
   pub agents: AgentTotals,
-  /// What needs an admin's attention now, most urgent first.
+  /// What needs an admin's attention now, most urgent first. At most three
+  /// of each kind.
   pub attention: Vec<Attention>,
+  pub attention_totals: AttentionTotals,
   /// The newest changes made by admins, the backend, setup and the CLI.
   /// Sign-ins are left out, and so are changes the service key made to
   /// users.
@@ -53,12 +55,22 @@ pub struct IdleAgent {
   pub last_used_at: Option<DateTime<Utc>>,
 }
 
+/// How many there are of the kinds that `attention` lists three of.
+#[derive(Debug, Default, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttentionTotals {
+  pub address_failures: i64,
+  pub admin_locked: i64,
+  pub agent_token_rejected: i64,
+  pub provider_off: i64,
+}
+
 /// One thing that needs attention, told apart by `kind`.
 #[derive(Debug, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Attention {
-  /// Users sign in, but email only reaches the server log.
-  EmailOff,
+  /// Users sign in, but email doesn't reach them.
+  EmailOff(EmailOff),
   AddressFailures(AddressFailures),
   RefreshReused(RefreshReused),
   AdminLocked(AdminLocked),
@@ -67,15 +79,25 @@ pub enum Attention {
   ProviderOff(ProviderOff),
 }
 
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EmailOff {
+  /// The server whose saved password can't be read, so every send fails.
+  /// Null when no server is set and email goes to the server log.
+  pub email_server: Option<String>,
+}
+
 /// An address with a burst of failed password sign-ins in the last 24
-/// hours, and more failures than successes.
+/// hours, to the app or the console.
 #[derive(Debug, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressFailures {
   pub address: String,
   pub count: i64,
-  /// How many accounts it tried.
+  /// How many accounts it tried, admins included.
   pub accounts: i64,
+  /// How many of those accounts are root or admins.
+  pub admins: i64,
   /// How many of those accounts are locked now.
   pub locked: i64,
 }
@@ -159,6 +181,7 @@ pub struct ServerDetails {
 #[serde(rename_all = "camelCase")]
 pub struct SetupProgress {
   pub root_email: Option<String>,
+  /// Whether an email server is set and its password can be read.
   pub email_ready: bool,
   /// Whether the app name differs from the one Dopgate starts with.
   pub app_named: bool,

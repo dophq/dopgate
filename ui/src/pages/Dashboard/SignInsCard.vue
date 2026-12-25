@@ -39,6 +39,9 @@ const allActivity = { label: "All activity", to: { name: "sign-in-activity" } };
       v-else-if="signIns.empty"
       class="px-4 py-4 text-sm text-ink-muted sm:px-5">
       No sign-ins {{ signIns.during }}.
+      <template v-if="signIns.recordsStartLate">
+        There are no records before that.
+      </template>
     </p>
 
     <div
@@ -60,7 +63,14 @@ const allActivity = { label: "All activity", to: { name: "sign-in-activity" } };
         <h3 class="text-sm font-normal leading-5 text-ink-muted">
           How people sign in
         </h3>
+        <p
+          v-if="signIns.signedIn === 0"
+          class="mt-4.5 text-sm text-ink-muted"
+          data-testid="sign-in-methods">
+          No successful sign-ins {{ signIns.during }}.
+        </p>
         <ShareList
+          v-else
           class="mt-4.5 gap-6 max-sm:gap-4"
           :items="signIns.methods"
           :total="signIns.signedIn"

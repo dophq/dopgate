@@ -2,38 +2,13 @@
 import { computed } from "vue";
 import PanelCard from "~/components/app/PanelCard.vue";
 import type { ServerDetails } from "~/services/types";
-import { daysSince, formatCount } from "~/utils/format";
+import { serverFacts } from "./facts";
 import SkeletonRows from "./SkeletonRows.vue";
 
 /** ServerCard — how this server is set up. `server` is null while loading. */
 const props = defineProps<{ server: ServerDetails | null }>();
 
-function keyAge(createdAt: string | null): string {
-  if (!createdAt) return "None";
-  const days = daysSince(createdAt);
-  return days === 0 ? "New today" : `${formatCount(days, "day")} old`;
-}
-
-const facts = computed(() =>
-  props.server
-    ? [
-        { label: "Version", value: props.server.version },
-        {
-          label: "Email server",
-          value: props.server.emailServer ?? "Not set up",
-        },
-        {
-          label: "Sign-up",
-          value: props.server.signupOpen ? "Open" : "Closed",
-        },
-        {
-          label: "Signing key",
-          value: keyAge(props.server.signingKeyCreatedAt),
-        },
-        { label: "Admins", value: props.server.admins.toLocaleString() },
-      ]
-    : null,
-);
+const facts = computed(() => (props.server ? serverFacts(props.server) : null));
 </script>
 
 <template>

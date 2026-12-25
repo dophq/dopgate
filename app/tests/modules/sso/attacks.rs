@@ -74,6 +74,17 @@ async fn forged_or_misaddressed_id_tokens_sign_nobody_in() {
   assert_eq!(users, 0);
 }
 
+/// Why the audit log says sign-ins failed, oldest first.
+async fn failure_reasons(sso: &Sso) -> Vec<String> {
+  sqlx::query_scalar(
+    "SELECT metadata::jsonb->>'reason' FROM audit_events \
+     WHERE action = 'user.sign_in_failed' ORDER BY seq",
+  )
+  .fetch_all(sso.app.state.db.pool())
+  .await
+  .unwrap()
+}
+
 #[tokio::test]
 async fn a_callback_works_only_in_the_browser_that_started_it() {
   let sso = Sso::new().await;
@@ -91,6 +102,10 @@ async fn a_callback_works_only_in_the_browser_that_started_it() {
     ..Default::default()
   };
   assert_eq!(forged.open(&sso, &callback).await.error(), Some("expired"));
+  assert_eq!(
+    failure_reasons(&sso).await,
+    ["browser_mismatch", "browser_mismatch"]
+  );
 
   // The browser that started it still finishes.
   let landed = victim.open(&sso, &callback).await;
@@ -116,6 +131,7 @@ async fn a_replayed_callback_changes_nothing() {
   };
   let again = replay.open(&sso, &callback).await;
   assert_eq!(again.error(), Some("expired"));
+  assert_eq!(failure_reasons(&sso).await, ["expired"]);
   // The first sign-in's code still works, once.
   assert_eq!(
     sso.exchange(json!({ "handoffCode": code })).await.status,
@@ -285,4 +301,5 @@ async fn a_sign_in_that_takes_longer_than_ten_minutes_expires() {
   let landed = browser.open(&sso, &callback).await;
   assert_eq!(landed.error(), Some("expired"));
   assert!(landed.location.starts_with(CALLBACK));
+  assert_eq!(failure_reasons(&sso).await, ["expired"]);
 }

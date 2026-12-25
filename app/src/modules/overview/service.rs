@@ -33,17 +33,21 @@ pub async fn overview(
   };
   let changes = repository::latest_changes(&mut connection).await?;
 
-  let email_server = settings::service::smtp_host(state, &mut *connection).await?;
+  let mail = settings::service::mail_server(state, &mut *connection).await?;
+  let email_ready = mail.as_ref().is_some_and(|server| server.can_send);
+  let email_server = mail.map(|server| server.host);
   let branding = settings::service::branding(&mut *connection).await?;
   let setup = SetupProgress {
     root_email: admins::repository::root_email(&mut *connection).await?,
-    email_ready: email_server.is_some(),
+    email_ready,
     app_named: branding.app_name != BrandingSettings::default().app_name,
     first_sign_in: repository::any_sign_in(&mut connection).await?,
     has_agent: agents.total > 0,
   };
-  let email_off = setup.first_sign_in && !setup.email_ready;
-  let attention = attention::find(&mut connection, now, email_off).await?;
+  let email_off = (setup.first_sign_in && !email_ready).then(|| EmailOff {
+    email_server: email_server.clone(),
+  });
+  let (attention, attention_totals) = attention::find(&mut connection, now, email_off).await?;
   let server = ServerDetails {
     version: env!("CARGO_PKG_VERSION"),
     email_server,
@@ -55,6 +59,7 @@ pub async fn overview(
     users,
     agents,
     attention,
+    attention_totals,
     changes,
     server,
     setup,

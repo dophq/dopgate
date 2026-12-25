@@ -21,11 +21,24 @@ All notable changes to Dopgate are documented in this file. The format follows
 
 ### Changed
 
+- **Breaking:** Startup applies two migrations for the dashboard, and 0.1.1
+  can't start on the database afterwards. Back up before upgrading.
+- Single sign-on that comes back in another browser, or without its cookie, is
+  in the audit log as `browser_mismatch`. Your app still gets `expired`.
 - Rebuilding the Docker image from source after a code change no longer
   recompiles the dependencies.
 - Signing in and finishing setup open the Dashboard instead of Users.
 - `compose.yml` runs without a `.env` file, so Dopbase can supply the values:
   `dopbase run -- docker compose up -d`. It needs Compose 2.24 or newer.
+
+### Fixed
+
+- A record with an unusual character in it no longer stops the audit log from
+  loading.
+- On a user's page, sending a reset code and signing out sessions show up in the
+  audit log without a reload.
+- **Audit log** in the sidebar clears the filters when the audit log is already
+  open.
 
 ## 0.1.1 - 2026-12-24
 
