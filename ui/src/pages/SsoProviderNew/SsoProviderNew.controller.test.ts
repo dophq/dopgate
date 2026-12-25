@@ -98,6 +98,22 @@ describe("useSsoProviderNewController", () => {
     });
   });
 
+  it("shows a badly formed issuer on its field instead of saving", async () => {
+    const c = await mountFor("keycloak");
+    c.draft.issuer = "id.acme.com/realms/main";
+    await c.save(true);
+    expect(c.errors.issuer).toContain("Enter an https:// address");
+    expect(adminApi.createSsoProvider).not.toHaveBeenCalled();
+  });
+
+  it("keeps the form when reading the providers again fails", async () => {
+    const c = await mountFor("google");
+    vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
+    await c.reload();
+    expect(c.loadError.value).toBeNull();
+    expect(c.preset.value?.id).toBe("google");
+  });
+
   it("puts the provider page in the history before leaving for the test", async () => {
     const c = await mountFor("google");
     await c.save(true);

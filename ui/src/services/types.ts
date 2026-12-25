@@ -109,7 +109,7 @@ export interface SsoPreset {
   id: string;
   label: string;
   buttonLabel: string;
-  /** An example to show in the field. For GitHub, the real one. */
+  /** An example to show in the field. For Google and GitHub, the real one. */
   issuer: string;
   hint: string;
   protocol: SsoProtocol;

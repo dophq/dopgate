@@ -211,7 +211,8 @@ test(
   },
   async ({ page }) => {
     const idp = await newOidc();
-    const id = await readyProvider(app, idp, { displayName: "Acme SSO" });
+    const id = await readyProvider(app, idp, { displayName: "Leaving SSO" });
+    await addProvider(app, await newOidc(), { displayName: "Staying SSO" });
     const email = `${app.uniq("ana")}@dopbase.com`;
     const { user } = await signedIn(app, idp, id, person("ana", email));
     const root = await app.root();
@@ -219,15 +220,18 @@ test(
     await step("The dialog needs the provider's name", async () => {
       await page.getByTestId("provider-actions").click();
       await page.getByRole("menuitem", { name: "Remove provider" }).click();
-      const dialog = page.getByRole("dialog", { name: "Remove Acme SSO?" });
+      const dialog = page.getByRole("dialog", { name: "Remove Leaving SSO?" });
       await expect(dialog).toContainText("This disconnects 1 account.");
       const remove = dialog.getByRole("button", { name: "Remove provider" });
       await expect(remove).toBeDisabled();
-      await dialog.getByRole("textbox").fill("Acme SSO");
+      await dialog.getByRole("textbox").fill("Leaving SSO");
       await remove.click();
     });
     await step("The provider is gone and the account stays", async () => {
       await expect(page).toHaveURL(/\/sso$/);
+      const row = page.getByTestId("provider-row");
+      await expect(row.filter({ hasText: "Staying SSO" })).toHaveCount(1);
+      await expect(row.filter({ hasText: "Leaving SSO" })).toHaveCount(0);
       expect(await offered(id)).toBe(false);
       const kept = await root.api.must("GET", `/admin/users/${user.id}`, undefined, { record: false });
       expect(kept.email).toBe(email);
@@ -246,7 +250,7 @@ test(
   {
     tag: ["@console", "@sso"],
     annotation: about(
-      "At 390 pixels wide nothing runs past the screen's edge, and the provider can be renamed and turned on.",
+      "At 390 pixels wide nothing runs past the screen's edge, the provider's facts come before its cards, and the provider can be renamed and turned on.",
     ),
   },
   async ({ page }) => {
@@ -259,6 +263,8 @@ test(
     await step("The page is no wider than the screen", async () => {
       const width = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(width).toBeLessThanOrEqual(390);
+      const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+      expect(await top("provider-facts")).toBeLessThan(await top("provider-off"));
     });
     await step("Rename it", async () => {
       const card = page.getByRole("form", { name: "Who can sign in" });

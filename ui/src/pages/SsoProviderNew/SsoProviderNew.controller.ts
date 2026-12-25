@@ -1,12 +1,12 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@pinia/colada";
-import { ApiError, errorMessage } from "~/services/api";
+import { errorMessage, hasCode } from "~/services/api";
 import { createSsoProvider, startSsoTest } from "~/services/admin.api";
 import type { SsoPreset } from "~/services/types";
 import { ssoPresetsQuery, ssoProvidersQuery } from "~/queries/admin";
 import { useInvalidate } from "~/queries/invalidate";
-import { splitDomains } from "~/utils/sso";
+import { canAddProviders, issuerProblem, splitDomains } from "~/utils/sso";
 import { asksForIssuer, ssoGuide } from "~/utils/ssoGuides";
 
 /**
@@ -25,17 +25,12 @@ export function useSsoProviderNewController() {
   const presets = computed(() => presetsRead.data.value ?? null);
   const loadError = computed(() => {
     for (const read of [providersRead, presetsRead]) {
-      if (read.error.value && !read.isLoading.value)
+      if (read.error.value && !read.isLoading.value && !read.data.value)
         return errorMessage(read.error.value, "Couldn't load the providers.");
     }
     return null;
   });
-  const ready = computed(
-    () =>
-      list.value !== null &&
-      list.value.canStoreSecrets &&
-      list.value.publicUrlSecure,
-  );
+  const ready = computed(() => canAddProviders(list.value));
 
   /** The picked provider, or null while there's none to show the form for. */
   const preset = computed<SsoPreset | null>(() => {
@@ -87,8 +82,7 @@ export function useSsoProviderNewController() {
 
   function filled(): boolean {
     clearErrors();
-    if (asksIssuer.value && !draft.issuer.trim())
-      errors.issuer = "Enter the issuer URL.";
+    if (asksIssuer.value) errors.issuer = issuerProblem(draft.issuer);
     if (!draft.clientId.trim()) errors.clientId = "Enter the client ID.";
     if (!draft.clientSecret.trim())
       errors.clientSecret = "Enter the client secret.";
@@ -123,11 +117,7 @@ export function useSsoProviderNewController() {
     } catch (cause) {
       if (!stillHere()) return;
       const message = errorMessage(cause, "Couldn't save the provider.");
-      if (
-        asksIssuer.value &&
-        cause instanceof ApiError &&
-        cause.hasCode("SSO_DISCOVERY_FAILED")
-      )
+      if (asksIssuer.value && hasCode(cause, "SSO_DISCOVERY_FAILED"))
         errors.issuer = message;
       else formError.value = message;
     } finally {

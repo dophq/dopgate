@@ -77,7 +77,8 @@ const GUIDES: Record<string, SsoGuide> = {
     },
     detailsNote: "The client ID and tenant ID are on the app's Overview page.",
     clientIdHint: "Application (client) ID on the app's Overview page.",
-    issuerHint: "Put your Directory (tenant) ID in place of <tenant-id>.",
+    issuerHint:
+      "https://login.microsoftonline.com/<tenant-id>/v2.0, with your Directory (tenant) ID.",
     unconfirmedHint:
       "Check that the app's ID token has the optional claims email and xms_edov, and that your tenant owns the email's domain. Then test again.",
     anyone: "anyone in your Entra tenant",
@@ -155,8 +156,10 @@ const GUIDES: Record<string, SsoGuide> = {
       label: "Open Amazon Cognito",
       url: "https://console.aws.amazon.com/cognito/v2/idp/user-pools",
     },
+    detailsNote: "Both are on the app client's page in your user pool.",
     clientIdHint: "On the app client's page in your user pool.",
-    issuerHint: "Your user pool's region and ID go in this address.",
+    issuerHint:
+      "https://cognito-idp.<region>.amazonaws.com/<user-pool-id>, with your pool's region and ID.",
     anyone: "anyone in your user pool",
   },
   clerk: {

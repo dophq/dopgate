@@ -5,8 +5,8 @@ import { useId } from "vue";
  * SectionCard — one titled card on a settings or detail page: a heading,
  * an optional line under it, a slot beside the heading for a badge
  * (`badge`), one before it (`leading`), one for a button (`action`), the
- * card's rows, and an optional `footer`. Pass `as="form"` to make the whole card a form. The
- * heading names the card for screen readers.
+ * card's rows, and an optional `footer`. Pass `as="form"` to make the whole
+ * card a form. The heading names the card for screen readers.
  */
 withDefaults(
   defineProps<{

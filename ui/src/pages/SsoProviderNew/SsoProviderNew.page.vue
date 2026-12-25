@@ -3,11 +3,11 @@ import { computed } from "vue";
 import { DashboardLayout } from "~/layouts";
 import PageHeader from "~/components/app/PageHeader.vue";
 import SectionCard from "~/components/app/SectionCard.vue";
+import SsoAccessFields from "~/components/app/SsoAccessFields.vue";
 import SsoProviderLogo from "~/components/app/SsoProviderLogo.vue";
 import SsoProviderTiles from "~/components/app/SsoProviderTiles.vue";
 import SsoReadiness from "~/components/app/SsoReadiness.vue";
 import StepMark from "~/components/app/StepMark.vue";
-import SwitchRow from "~/components/app/SwitchRow.vue";
 import {
   DgAlert,
   DgButton,
@@ -38,7 +38,7 @@ const {
 
 const title = computed(() => {
   if (!guide.value) return "Add provider";
-  return guide.value.vendor === "your provider"
+  return preset.value?.id === "generic"
     ? "Add another provider"
     : `Add ${guide.value.name}`;
 });
@@ -172,25 +172,12 @@ const letter = (index: number) => `${String.fromCharCode(97 + index)}.`;
             title="Who can sign in"
             description="These defaults work for most apps. You can change them any time.">
             <template #leading><StepMark :number="4" state="next" /></template>
-            <div
-              class="grid gap-x-4 gap-y-3 border-t border-line-soft py-[18px] @lg:grid-cols-2">
-              <DgInput
-                v-model="draft.domains"
-                label="Allowed domains"
-                autocomplete="off"
-                placeholder="acme.com, acme.dev"
-                :hint="`Empty lets in ${guide.anyone}.`" />
-              <DgInput
-                v-model="draft.displayName"
-                label="Button label"
-                autocomplete="off"
-                :placeholder="preset.buttonLabel"
-                hint="The name your app shows on the button." />
-            </div>
-            <SwitchRow
-              v-model="draft.allowSignup"
-              title="Create new accounts"
-              description="When someone without an account signs in for the first time." />
+            <SsoAccessFields
+              v-model:domains="draft.domains"
+              v-model:display-name="draft.displayName"
+              v-model:allow-signup="draft.allowSignup"
+              :anyone="guide.anyone"
+              :button-label="preset.buttonLabel" />
           </SectionCard>
 
           <DgAlert v-if="formError">{{ formError }}</DgAlert>

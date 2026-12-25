@@ -35,7 +35,7 @@ A provider turns on only after a test has passed. **Save without testing** keeps
 
 Changing the issuer, client ID or client secret turns the provider off until a new test passes. A new issuer also removes the provider's links, because they belong to other people. A new label, sign-up switch or domain list changes nothing else. The console asks before it saves a change that turns a provider off or removes links.
 
-If `DOPGATE_SERVICE_KEY` is replaced or removed, the saved secrets can't be read and sign-ins through the providers stop. The provider's page then asks for the client secret again.
+If `DOPGATE_SERVICE_KEY` is replaced or removed, the saved secrets can't be read and sign-ins through the providers stop. With a new key, the provider's page asks for the client secret again. Without a key, it asks you to set one first.
 
 ### Add one through the API
 
@@ -87,7 +87,7 @@ GitHub sign-in is OAuth2, not OpenID Connect, so the `github` preset has its own
 
 ### Microsoft Entra ID
 
-Use your tenant's issuer, such as `https://login.microsoftonline.com/<tenant-id>/v2.0`. The multi-tenant `/common/` and `/organizations/` endpoints are refused, because anyone can get tokens from them. Entra sends no `email_verified`, so Dopgate trusts an email only when the `xms_edov` claim says your tenant owns its domain.
+Use your tenant's issuer, such as `https://login.microsoftonline.com/<tenant-id>/v2.0`. The multi-tenant `/common/` and `/organizations/` endpoints are refused, because anyone can get tokens from them. Entra sends no `email_verified`, so Dopgate trusts an email only when the `xms_edov` claim says your tenant owns its domain. On the app registration's **Token configuration** page, add `email` and `xms_edov` as optional claims on the ID token.
 
 ## Show the buttons
 

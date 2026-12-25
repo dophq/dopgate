@@ -42,7 +42,7 @@ test(
   {
     tag: ["@console", "@sso"],
     annotation: about(
-      "One provider is on with an allowed domain and a linked account, another was just added. Each row shows its own status, domains and count, and a row opens its provider.",
+      "One provider is on with an allowed domain and a linked account, another was just added. Each row shows its own status, domains and count, a row opens its provider, and Add provider opens the page to pick another.",
     ),
   },
   async ({ page }) => {
@@ -77,6 +77,12 @@ test(
       await row("Acme SSO").getByText("On", { exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/sso/${live}$`));
       await seeHeading(page, "Acme SSO");
+    });
+    await step("Add provider opens the tiles", async () => {
+      await page.goBack();
+      await page.getByTestId("add-provider").click();
+      await expect(page).toHaveURL(/\/sso\/new$/);
+      await expect(page.getByTestId("provider-tiles")).toBeVisible();
     });
   },
 );

@@ -107,9 +107,10 @@ test(
     ),
   },
   async ({ page }) => {
-    await openAs(page, await app.root(), "/sso/new?provider=okta");
+    await openAs(page, await app.root(), "/sso/new?provider=generic");
+    await seeHeading(page, "Add another provider");
     await step("Pick another provider after typing", async () => {
-      await page.getByLabel("Client ID").fill("okta-client");
+      await page.getByLabel("Client ID").fill("other-client");
       await page.getByLabel("Client secret", { exact: true }).fill(app.value());
       await page.getByRole("button", { name: "Change" }).click();
       await page.getByTestId("provider-tiles").getByRole("link", { name: "GitHub" }).click();

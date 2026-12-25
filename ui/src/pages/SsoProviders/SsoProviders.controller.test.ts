@@ -59,14 +59,11 @@ describe("useSsoProvidersController", () => {
     expect(c.rows.value.map((row) => row.kind)).toEqual(["Keycloak", null]);
   });
 
-  it.each([
-    [{ canStoreSecrets: false }, false],
-    [{ publicUrlSecure: false }, false],
-    [{}, true],
-  ])(
-    "with %o on the server, providers can be added: %s",
-    async (state, ready) => {
-      expect((await mountWith(state)).ready.value).toBe(ready);
-    },
-  );
+  it("keeps the list on screen when reading it again fails", async () => {
+    const c = await mountWith({ providers: [ssoProviderFixture()] });
+    vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
+    await c.reload();
+    expect(c.loadError.value).toBeNull();
+    expect(c.rows.value).toHaveLength(1);
+  });
 });
