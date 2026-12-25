@@ -8,9 +8,9 @@ All notable changes to Dopgate are documented in this file. The format follows
 
 ### Added
 
-- The console opens on a **Dashboard** with totals, latest changes, idle agents
-  and anything that needs attention, such as locked accounts or a burst of
-  failed sign-ins. New servers see the setup steps first.
+- The console opens on a **Dashboard** with totals, sign-ins per day, latest
+  changes, idle agents and anything that needs attention, such as locked
+  accounts or a burst of failed sign-ins. New servers see the setup steps first.
 - `GET /api/v1/admin/overview` returns user and agent totals, what needs
   attention, the latest changes, server details and setup progress.
   `GET /api/v1/admin/overview/sign-ins` counts sign-ins and failures per day.
