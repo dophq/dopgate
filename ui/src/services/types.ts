@@ -370,6 +370,37 @@ export interface Overview {
   setup: SetupProgress;
 }
 
+/** How far back a sign-ins read goes. */
+export type SignInRange = "7d" | "30d";
+
+/** One day of sign-ins. */
+export interface SignInBar {
+  /** The day it starts on, as `YYYY-MM-DD` in the zone that was asked for. */
+  start: string;
+  signedIn: number;
+  failed: number;
+}
+
+/** Successful sign-ins with one method, or with one provider. */
+export interface SignInMethodCount {
+  method: Session["method"];
+  /** Null when the method isn't single sign-on, or the provider is gone. */
+  provider: { id: string; name: string; preset: string } | null;
+  count: number;
+}
+
+export interface SignIns {
+  bars: SignInBar[];
+  signedIn: number;
+  failed: number;
+  /** The same length of time before. Null when the records don't cover it. */
+  previous: { signedIn: number; failed: number } | null;
+  /** When the oldest audit record is from. */
+  recordsFrom: string | null;
+  /** Most used first. */
+  methods: SignInMethodCount[];
+}
+
 export interface IdleAgent {
   id: string;
   name: string;

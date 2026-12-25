@@ -2,6 +2,7 @@ import { defineInfiniteQueryOptions, defineQueryOptions } from "@pinia/colada";
 import {
   fetchOverview,
   fetchSettings,
+  fetchSignIns,
   fetchSigningKeys,
   fetchSsoPresets,
   fetchSsoProviders,
@@ -25,6 +26,7 @@ import type {
   Agent,
   AuditEvent,
   Page,
+  SignInRange,
   TemplateName,
 } from "~/services/types";
 import { keys } from "./keys";
@@ -38,6 +40,24 @@ export const overviewQuery = defineQueryOptions({
   query: ({ signal }) => fetchOverview(signal),
   staleTime: OVERVIEW_FRESH_FOR,
 });
+
+/** How long sign-in counts count as fresh. Reading them is slower. */
+const SIGN_INS_FRESH_FOR = 60_000;
+
+/**
+ * Sign-ins over a range. The range comes back with the numbers, so a page
+ * that keeps the old ones on screen while it loads still labels them right.
+ */
+export const signInsQuery = defineQueryOptions(
+  ({ range, timeZone }: { range: SignInRange; timeZone: string }) => ({
+    key: keys.dashboard.signIns(range, timeZone),
+    query: async ({ signal }) => ({
+      range,
+      ...(await fetchSignIns(range, timeZone, signal)),
+    }),
+    staleTime: SIGN_INS_FRESH_FOR,
+  }),
+);
 
 /** Users matching the filters, a page at a time. */
 export const usersQuery = defineInfiniteQueryOptions(
