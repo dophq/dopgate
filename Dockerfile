@@ -3,13 +3,16 @@
 #   docker build -t dopgate .
 #   docker run -p 8850:8850 -e DOPGATE_DATABASE_URL=postgres://... dopgate
 #
-# The image needs nothing but a PostgreSQL URL. See docker-compose.yml for
+# The image needs nothing but a PostgreSQL URL. See compose.yml for
 # PostgreSQL and dopgate together.
+#
+# Keep the Bun and Rust versions in step with BUN_VERSION and RUST_VERSION in
+# .github/workflows, so the image is built with what CI tests.
 
 # 1. The admin console, built to ui/dist. vue-tsc needs Node itself, so
 #    this is a Node image with Bun added.
 FROM node:22-bookworm-slim AS console
-COPY --from=oven/bun:1.4 /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=oven/bun:1.4.0 /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src/ui
 COPY ui/package.json ui/bun.lock ./
 RUN bun install --frozen-lockfile --ignore-scripts
@@ -17,16 +20,20 @@ COPY ui/ ./
 RUN bun run build
 
 # 2. The binary. It embeds ui/dist, so the console comes first.
-FROM rust:1.89-bookworm AS server
+FROM rust:1.98.0-bookworm AS server
 WORKDIR /src/app
 COPY app/Cargo.toml app/Cargo.lock ./
-# Fetch dependencies in their own layer so code changes rebuild faster.
+# Compile the dependencies against an empty crate, in their own layer, so a
+# code change rebuilds only the app.
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
-  && cargo fetch --locked \
+  && cargo build --release --locked --bin dopgate \
   && rm -rf src
 COPY app/ ./
 COPY --from=console /src/ui/dist /src/ui/dist
-RUN cargo build --release --locked --bin dopgate
+# COPY keeps the files' old timestamps. Without the touch, cargo can take them
+# for older than the empty crate and ship that instead.
+RUN touch src/main.rs src/lib.rs \
+  && cargo build --release --locked --bin dopgate
 
 # 3. A small runtime: glibc and CA certificates, no shell, no root.
 FROM gcr.io/distroless/cc-debian12:nonroot
