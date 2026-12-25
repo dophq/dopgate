@@ -22,6 +22,8 @@ All notable changes to Dopgate are documented in this file. The format follows
 ### Changed
 
 - Signing in and finishing setup open the Dashboard instead of Users.
+- `compose.yml` runs without a `.env` file, so Dopbase can supply the values:
+  `dopbase run -- docker compose up -d`. It needs Compose 2.24 or newer.
 
 ## 0.1.1 - 2026-12-24
 
