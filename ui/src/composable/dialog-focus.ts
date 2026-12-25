@@ -44,7 +44,8 @@ export function useDialogFocus(
     });
   }
 
-  watch(visible, (open) => (open ? enter() : leave()), { immediate: true });
+  if (visible()) enter();
+  watch(visible, (open) => (open ? enter() : leave()));
   onBeforeUnmount(() => {
     if (visible()) leave();
   });
