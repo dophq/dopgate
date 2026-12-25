@@ -43,6 +43,10 @@ export function useInvalidate() {
       cache.setQueryData(keys.users.one(user.id), user);
       return refresh(["users", "list"], keys.users.sessions(user.id));
     },
+    /** One or all of a user's sessions ended. */
+    userSessionsChanged: (id: string) => refresh(keys.users.sessions(id)),
+    /** Something was only audited, such as a password reset code sent. */
+    recorded: () => refresh(),
     usersChanged: () => refresh(keys.users.root),
     /** An agent changed: keep the server's copy and refresh the lists. */
     agentChanged(agent: Agent): Promise<void> {

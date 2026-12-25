@@ -87,7 +87,7 @@ export function useUserController() {
     sessionError.value = null;
     try {
       await revokeUserSession(id.value, sessionId);
-      await sessionsRead.refetch();
+      await invalidate.userSessionsChanged(id.value);
     } catch (cause) {
       sessionError.value = errorMessage(
         cause,
@@ -426,6 +426,7 @@ export function useUserController() {
       "reset",
       async () => {
         await sendPasswordReset(id.value);
+        await invalidate.recorded();
         notice.value = `Sent a password reset code to ${user.value?.email ?? "the user"}.`;
       },
       "Couldn't send the reset code.",
@@ -463,7 +464,7 @@ export function useUserController() {
         notice.value = "Account turned off. Its sessions have ended.";
       } else if (kind === "sign-out-all") {
         await revokeUserSessions(id.value);
-        await sessionsRead.refetch();
+        await invalidate.userSessionsChanged(id.value);
         notice.value = "Signed out everywhere.";
       } else {
         await deleteUser(id.value);

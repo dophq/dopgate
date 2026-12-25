@@ -12,12 +12,14 @@ import {
   apiError,
   CALLBACK_URL,
   maya,
+  overviewFixture,
   root,
   sessionFixture,
   signInAs,
   ssoProviderFixture,
   userFixture,
 } from "~/tests/fixtures";
+import { useDashboardController } from "~/pages/Dashboard/Dashboard.controller";
 import { useUserController } from "./User.controller";
 
 const { push, route } = vi.hoisted(() => ({
@@ -328,6 +330,36 @@ describe("useUserController", () => {
     await c.confirm();
     expect(adminApi.revokeUserSessions).toHaveBeenCalledWith(maya.id);
     expect(c.sessions.value).toEqual([]);
+  });
+
+  it.each<
+    [string, (c: ReturnType<typeof useUserController>) => Promise<unknown>]
+  >([
+    ["sending a reset code", (c) => c.sendReset()],
+    ["signing out a session", (c) => c.signOutSession("ses_1")],
+    [
+      "signing out everywhere",
+      (c) => {
+        c.ask("sign-out-all");
+        return c.confirm();
+      },
+    ],
+  ])("shows on the dashboard after %s", async (_, act) => {
+    vi.mocked(adminApi.sendPasswordReset).mockResolvedValue(null);
+    vi.mocked(adminApi.revokeUserSession).mockResolvedValue(null);
+    vi.mocked(adminApi.revokeUserSessions).mockResolvedValue(null);
+    vi.mocked(adminApi.fetchOverview).mockResolvedValue(overviewFixture());
+    signInAs(root);
+    const { controller } = mountController(() => ({
+      user: useUserController(),
+      dashboard: useDashboardController(),
+    }));
+    await settle();
+    vi.mocked(adminApi.fetchOverview).mockResolvedValue(
+      overviewFixture({ agents: { total: 39, used: 31, idle: [] } }),
+    );
+    await act(controller.user);
+    expect(controller.dashboard.overview.value?.agents.total).toBe(39);
   });
 
   it("signs one session out without asking", async () => {
