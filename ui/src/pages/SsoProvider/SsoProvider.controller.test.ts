@@ -335,6 +335,24 @@ describe("turning off and removing", () => {
     expect(push).toHaveBeenCalledWith({ name: "sso" });
   });
 
+  it("takes a removed provider off the list even when reading it again fails", async () => {
+    const c = await mountWith();
+    c.ask("remove");
+    vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
+    await c.confirm();
+    expect(c.list.value?.providers).toEqual([]);
+  });
+
+  it("doesn't go on showing a provider the server no longer has", async () => {
+    const c = await mountWith();
+    c.ask("remove");
+    vi.mocked(adminApi.deleteSsoProvider).mockRejectedValue(removeElsewhere());
+    vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
+    await c.confirm();
+    expect(c.provider.value).toBeNull();
+    expect(c.loadError.value).toBe("Couldn't load this provider.");
+  });
+
   it("keeps the dialog open and says why when removing fails", async () => {
     vi.mocked(adminApi.deleteSsoProvider).mockRejectedValue(
       apiError(500, "INTERNAL_ERROR", "The database is away."),
@@ -372,6 +390,15 @@ it("keeps the page when reading the provider again fails", async () => {
   vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
   await c.reload();
   expect(c.loadError.value).toBeNull();
+});
+
+it("doesn't call a provider gone because an old list lacks it", async () => {
+  const c = await mountWith({ id: "sso_other" });
+  expect(c.missing.value).toBe(true);
+  vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
+  await c.reload();
+  expect(c.missing.value).toBe(false);
+  expect(c.loadError.value).toBe("Couldn't load this provider.");
 });
 
 it("says why nothing loads, and shows the provider after Try again", async () => {

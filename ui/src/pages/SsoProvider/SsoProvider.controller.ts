@@ -58,8 +58,11 @@ export function useSsoProviderController() {
   const provider = computed<SsoProvider | null>(
     () => list.value?.providers.find((item) => item.id === id.value) ?? null,
   );
+  // The list can be loaded and still be too old to have this provider.
   const loadError = computed(() =>
-    providersRead.error.value && !providersRead.isLoading.value && !list.value
+    providersRead.error.value &&
+    !providersRead.isLoading.value &&
+    !provider.value
       ? errorMessage(providersRead.error.value, "Couldn't load this provider.")
       : null,
   );
@@ -68,6 +71,7 @@ export function useSsoProviderController() {
     () =>
       list.value !== null &&
       provider.value === null &&
+      loadError.value === null &&
       !providersRead.isLoading.value,
   );
 
@@ -227,10 +231,10 @@ export function useSsoProviderController() {
     return null;
   });
 
-  /** What to say about a failure. A removed provider reloads as missing. */
+  /** What to say about a failure. A removed provider leaves the page. */
   async function explain(cause: unknown, fallback: string): Promise<string> {
     if (hasCode(cause, "SSO_PROVIDER_NOT_FOUND"))
-      await invalidate.ssoProvidersChanged();
+      await invalidate.ssoProviderRemoved(id.value);
     return errorMessage(cause, fallback);
   }
 
@@ -446,16 +450,18 @@ export function useSsoProviderController() {
         saysTested.value = false;
         notice.value = `${next.displayName} is off. Nobody can sign in with it.`;
       } else {
-        await deleteSsoProvider(id.value);
+        const removed = id.value;
+        await deleteSsoProvider(removed);
         confirming.value = null;
+        // Before the list changes, or this page says the provider is gone.
         await router.push({ name: "sso" });
-        await invalidate.ssoProvidersChanged();
+        await invalidate.ssoProviderRemoved(removed);
         return;
       }
       confirming.value = null;
     } catch (cause) {
       const message = await explain(cause, "That didn't work. Try again.");
-      // The page says that the provider is gone.
+      // The dialog is about a provider that the page no longer has.
       if (hasCode(cause, "SSO_PROVIDER_NOT_FOUND")) confirming.value = null;
       else confirmError.value = message;
     } finally {

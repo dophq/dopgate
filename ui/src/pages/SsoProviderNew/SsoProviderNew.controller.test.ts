@@ -163,6 +163,35 @@ describe("useSsoProviderNewController", () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
+  it("leaves an admin alone who left before the test failed to start", async () => {
+    const { promise, reject } = deferred<{ url: string }>();
+    vi.mocked(adminApi.startSsoTest).mockReturnValue(promise);
+    const { controller, unmount } = await mountPage("google");
+    const saving = controller.save(true);
+    await settle();
+    unmount();
+    reject(apiError(502, "SSO_DISCOVERY_FAILED", "The provider is away."));
+    await saving;
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("stays in the console when another navigation gets in first", async () => {
+    replace.mockResolvedValueOnce(new Error("navigation cancelled"));
+    const c = await mountFor("google");
+    await c.save(true);
+    expect(replace).toHaveBeenCalledWith(PAGE);
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it("puts the new provider in the list even when reading it again fails", async () => {
+    const c = await mountFor("google");
+    vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
+    await c.save(false);
+    expect(c.list.value?.providers.map((item) => item.id)).toEqual([
+      "sso_acme",
+    ]);
+  });
+
   it("keeps one provider's refusal off the form of the next pick", async () => {
     const { promise, reject } = deferred<SsoProvider>();
     vi.mocked(adminApi.createSsoProvider).mockReturnValue(promise);
