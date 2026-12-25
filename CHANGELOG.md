@@ -36,7 +36,7 @@ database and read the three breaking changes below.
   [Coming from 0.1.0](docs/self-hosting/smtp.md#coming-from-010).
 - The console sidebar groups its pages under **Accounts**, **Authentication**
   and **Instance**. Admins moved next to Users and Agents.
-- User and agent IDs and the key set address stay on one line in the console
+- In the console, user and agent IDs and the key set address stay on one line
   that you can slide sideways, with a copy button.
 
 ### Fixed
