@@ -45,6 +45,8 @@ database and read the three breaking changes below.
   `0m ago` from 45 seconds on.
 - Going back in the browser from one email template to another asks about
   unsaved changes. They used to follow, and could be saved to the wrong email.
+- A failed refresh keeps the user and agent pages and what you typed there.
+  Leaving one during a delete no longer sends you back to the list.
 
 ### Security
 
