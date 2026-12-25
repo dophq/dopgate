@@ -43,6 +43,8 @@ database and read the three breaking changes below.
 
 - The console shows `just now` for anything under a minute old. It showed
   `0m ago` from 45 seconds on.
+- Going back in the browser from one email template to another asks about
+  unsaved changes. They used to follow, and could be saved to the wrong email.
 
 ### Security
 
