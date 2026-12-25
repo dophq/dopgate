@@ -526,7 +526,7 @@ These are the kinds of `attention` entry. The ones that count events look at the
 | Kind | Listed when | Other fields |
 | --- | --- | --- |
 | `email_off` | No email server is set, and a user has signed in at least once | |
-| `address_failures` | One address had 20 or more wrong passwords or tries on locked accounts, and more of them than successful sign-ins | `address`, `count`, `accounts` (how many it tried), and `locked` (how many of those are locked now) |
+| `address_failures` | One address had 20 or more wrong passwords or tries on locked accounts, and more of them than successful sign-ins. Tries on emails with no account aren't counted. | `address`, `count`, `accounts` (how many existing accounts it tried), and `locked` (how many of those are locked now) |
 | `refresh_reused` | A refresh token was used a second time | `count`, `lastAt`, and `email` of the latest account (null if it was deleted) |
 | `admin_locked` | Root or an admin is locked out | `email`, `attempts` (wrong passwords in a row that lock an account), and `unlocksAt` |
 | `accounts_locked` | Users are locked out, other than those an `address_failures` entry covers | `count`, up to two `emails`, and `lastUnlocksAt` |
@@ -535,7 +535,7 @@ These are the kinds of `attention` entry. The ones that count events look at the
 
 ### `GET /api/v1/admin/overview/sign-ins`
 
-Admin. How many users signed in and how many tries failed over a range, with `200 SIGN_INS_FETCHED`. The numbers come from the audit log, so they go back only as far as it does. Admins signing in to the console aren't counted.
+Admin. How many sign-ins worked and how many tries failed over a range, with `200 SIGN_INS_FETCHED`. The numbers come from the audit log, so they go back only as far as it does. Admins signing in to the console aren't counted.
 
 | Query | Accepts | Default |
 | --- | --- | --- |
@@ -553,7 +553,7 @@ Admin. How many users signed in and how many tries failed over a range, with `20
 | `reasons` | Failed tries by `reason`, most common first, with `count`: `password` (wrong password), `locked` (the account was locked), or the single sign-on error, such as `account_not_found` or `domain_not_allowed` |
 | `hours` | The range added up by hour of the week: `weekday` (1 is Monday), `hour` (0 to 23), `signedIn`, and `failed`. Hours in which nothing happened are left out. |
 
-Failed tries leave out people who cancelled at their provider or ran out of time there. Wrong emailed codes and emails with no account aren't in the audit log, so they aren't counted. Errors: `400 REQUEST_INVALID` for another `range`, `400 TIME_ZONE_INVALID`.
+Failed tries leave out people who cancelled at their provider or ran out of time there. Some failures aren't in the audit log, so they aren't counted: a wrong emailed code, a password sign-in for an email with no account, and the right password for an account that is disabled or hasn't confirmed its email. A provider sign-in that matches no account is counted, as `account_not_found`. Errors: `400 REQUEST_INVALID` for another `range`, `400 TIME_ZONE_INVALID`.
 
 ## Audit
 

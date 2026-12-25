@@ -34,9 +34,10 @@ pub async fn overview(
 
 /// Count sign-ins
 ///
-/// Count the users who signed in and the tries that failed, per bar and per
-/// method, over `range`. Bars start at midnight in `tz`. The counts come
-/// from the audit log, so they go back as far as it does.
+/// Count the sign-ins that worked and the tries that failed over `range`, per
+/// bar, method, failure reason and hour of the week. Bars start at midnight
+/// in `tz`. The counts come from the audit log, so they go back as far as it
+/// does.
 #[utoipa::path(
   get,
   path = crate::constants::api::overview::SIGN_INS,

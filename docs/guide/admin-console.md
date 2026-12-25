@@ -62,7 +62,7 @@ After that it shows:
 
 **Failed sign-ins from one address** opens the audit log with the failed sign-ins from that address. **Accounts are locked** opens Users with the status set to **Locked**. That list has every locked account, so it can be longer than the number on the dashboard, which leaves out the ones the address above accounts for. Both filters are part of the page's address, so you can bookmark the list or send the link to another admin.
 
-Sign-in numbers come from the audit log, so they go back only as far as [your retention setting](/self-hosting/configuration#audit-retention) keeps records. Days before that say **No records**. The failed count is a little low: wrong emailed codes and emails with no account aren't recorded, and people who cancelled at their provider or ran out of time there aren't counted.
+Sign-in numbers come from the audit log, so they go back only as far as [your retention setting](/self-hosting/configuration#audit-retention) keeps records. Days before that say **No records**. The failed count is a little low: wrong emailed codes, password sign-ins for emails with no account, and the right password for a disabled or unconfirmed account aren't recorded, and people who cancelled at their provider or ran out of time there aren't counted.
 
 Behind a proxy that isn't in `DOPGATE_TRUSTED_PROXIES`, every visitor seems to come from the same address. Set it, or a burst of failed sign-ins gets lost among the good ones.
 
@@ -70,7 +70,7 @@ The same numbers are in the API at `GET /api/v1/admin/overview` and `GET /api/v1
 
 ### Sign-in activity
 
-**All activity** on the Sign-ins panel opens the same counts over 30 days, 3, 6, or 12 months. Three and six months are counted by week, starting on Monday, and twelve by month. The range is part of the address, so you can bookmark it or send the link to another admin.
+**All activity** on the Sign-ins panel opens the same counts over 30 days, 3, 6, or 12 months. Three and six months are counted by week, starting on Monday, and twelve by month. Comparing 12 months with the year before takes two years of audit records, and Dopgate keeps one by default. Set `DOPGATE_AUDIT_RETENTION_DAYS` to 731 or more to see it. The range is part of the address, so you can bookmark it or send the link to another admin.
 
 **Why sign-ins fail** lists the five most common reasons and adds up the rest. The ones that start with **Single sign-on** are explained under [When a sign-in is refused](/guide/single-sign-on#when-a-sign-in-is-refused).
 
