@@ -33,7 +33,7 @@ This page lists what works in Dopgate {{version}}. Planned endpoints are already
 | Totals, sign-ins per day, and what needs attention | `/api/v1/admin/overview`, `/api/v1/admin/overview/sign-ins` |
 | Admin console | `/` |
 | API description | `/api/docs`, `/api/v1/openapi.json`, when `DOPGATE_DOCS=true` |
-| Docker image and Compose file | `Dockerfile`, `docker-compose.yml`, `dopgate healthcheck` |
+| Docker image and Compose file | `Dockerfile`, `compose.yml`, `dopgate healthcheck` |
 
 ## Planned
 
