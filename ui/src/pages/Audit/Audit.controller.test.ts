@@ -1,3 +1,4 @@
+import { reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as adminApi from "~/services/admin.api";
 import type { AuditEvent, AuditVerification } from "~/services/types";
@@ -5,13 +6,15 @@ import { mountController, settle } from "~/tests/mount-controller";
 import { signInAs } from "~/tests/fixtures";
 import { describeVerification, useAuditController } from "./Audit.controller";
 
-const { replace, route } = vi.hoisted(() => ({
+const { replace, address } = vi.hoisted(() => ({
   replace: vi.fn(),
-  route: { query: {} as Record<string, string> },
+  address: {} as {
+    route: { name: string; query: Record<string, string> };
+  },
 }));
 vi.mock("vue-router", () => ({
   useRouter: () => ({ replace }),
-  useRoute: () => route,
+  useRoute: () => address.route,
 }));
 vi.mock("~/services/admin.api");
 
@@ -50,7 +53,10 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  route.query = {};
+  address.route = reactive({ name: "audit", query: {} });
+  replace.mockImplementation(({ query }) => {
+    address.route.query = query;
+  });
   signInAs();
   vi.mocked(adminApi.listAuditEvents).mockResolvedValue({
     items: [event("evt_2", 2), event("evt_1", 1)],
@@ -82,19 +88,28 @@ describe("useAuditController", () => {
     expect(c.hasMore.value).toBe(false);
   });
 
-  it("filters by action and actor and keeps both in the address", async () => {
+  it("filters by action, actor and IP address and keeps them in the page address", async () => {
     const c = await mount();
     c.setAction(" user.deleted ");
     c.actor.value = "root@example.com";
+    c.ipAddress.value = " 203.0.113.50 ";
     await wait(350);
     await settle();
     expect(adminApi.listAuditEvents).toHaveBeenLastCalledWith(
-      { action: "user.deleted", actor: "root@example.com" },
+      {
+        action: "user.deleted",
+        actor: "root@example.com",
+        ipAddress: "203.0.113.50",
+      },
       null,
       expect.any(AbortSignal),
     );
     expect(replace).toHaveBeenLastCalledWith({
-      query: { action: "user.deleted", actor: "root@example.com" },
+      query: {
+        action: "user.deleted",
+        actor: "root@example.com",
+        ipAddress: "203.0.113.50",
+      },
     });
     c.clearFilters();
     await wait(350);
@@ -103,14 +118,59 @@ describe("useAuditController", () => {
   });
 
   it("starts from the filters in the address", async () => {
-    route.query = { actor: "usr_maya" };
+    address.route.query = { actor: "usr_maya", ipAddress: "203.0.113.50" };
     const c = await mount();
     expect(c.actor.value).toBe("usr_maya");
+    expect(c.filtered.value).toBe(true);
     expect(adminApi.listAuditEvents).toHaveBeenCalledWith(
-      { action: "", actor: "usr_maya" },
+      { action: "", actor: "usr_maya", ipAddress: "203.0.113.50" },
       null,
       expect.any(AbortSignal),
     );
+  });
+
+  it("follows a link to the audit log while it is open", async () => {
+    address.route.query = {
+      action: "user.sign_in_failed",
+      actor: "usr_maya",
+      ipAddress: "203.0.113.50",
+    };
+    const c = await mount();
+    address.route.query = { actor: "usr_ana" };
+    await settle();
+    expect([c.action.value, c.actor.value, c.ipAddress.value]).toEqual([
+      "",
+      "usr_ana",
+      "",
+    ]);
+    expect(vi.mocked(adminApi.listAuditEvents).mock.lastCall?.[0]).toEqual({
+      action: "",
+      actor: "usr_ana",
+      ipAddress: "",
+    });
+    expect(address.route.query).toEqual({ actor: "usr_ana" });
+  });
+
+  it("leaves the address of the next page alone", async () => {
+    address.route.query = { action: "user.created" };
+    await mount();
+    Object.assign(address.route, {
+      name: "users",
+      query: { status: "locked" },
+    });
+    await settle();
+    expect(address.route.query).toEqual({ status: "locked" });
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps what is typed when the address catches up", async () => {
+    const c = await mount();
+    c.actor.value = "ro";
+    await wait(350);
+    c.actor.value = "root@";
+    c.setAction("user.created");
+    await settle();
+    expect(c.actor.value).toBe("root@");
   });
 
   it("opens an event in the drawer and closes it", async () => {

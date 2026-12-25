@@ -14,6 +14,7 @@ pub mod email_templates;
 pub mod health;
 pub mod keys;
 pub mod mfa;
+pub mod overview;
 pub mod personal_tokens;
 pub mod recovery;
 pub mod sessions;
@@ -43,6 +44,7 @@ pub fn routes() -> Router<AppState> {
     .merge(settings::routes())
     .merge(email_templates::routes())
     .merge(audit::routes())
+    .merge(overview::routes())
 }
 
 /// The API description served at `/api/docs`. It lists only modules that
@@ -64,6 +66,7 @@ pub fn openapi() -> OpenApi {
   doc.merge(settings::doc::build());
   doc.merge(email_templates::doc::build());
   doc.merge(audit::doc::build());
+  doc.merge(overview::doc::build());
   doc.merge(sso::doc::build());
   doc
 }

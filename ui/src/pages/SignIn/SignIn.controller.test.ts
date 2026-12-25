@@ -68,7 +68,7 @@ describe("useSignInController", () => {
       const c = await mount();
       c.password.value = "secret";
       await c.submitPassword();
-      expect(replace).toHaveBeenCalledWith({ name: "users" });
+      expect(replace).toHaveBeenCalledWith({ name: "dashboard" });
     });
 
     it.each([
@@ -135,7 +135,7 @@ describe("useSignInController", () => {
         "admin@example.com",
         "123456",
       );
-      expect(replace).toHaveBeenCalledWith({ name: "users" });
+      expect(replace).toHaveBeenCalledWith({ name: "dashboard" });
     });
 
     it("counts down the server's wait, then a new code starts it again", async () => {

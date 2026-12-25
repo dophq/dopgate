@@ -21,6 +21,58 @@ export function formatRelativeTime(
   return `${Math.floor(months / 12)}y ago`;
 }
 
+const DAY = 86_400_000;
+
+function startOfDay(date: Date): number {
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
+}
+
+/** When something happened, for a feed: `2h ago`, `Yesterday`, `Dec 18`. */
+export function formatFeedTime(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (now.getTime() - date.getTime() < DAY) return formatRelativeTime(iso, now);
+  // Rounded, because a day is 23 or 25 hours long when the clocks change.
+  if (Math.round((startOfDay(now) - startOfDay(date)) / DAY) === 1)
+    return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
+}
+
+/** Whole days since a timestamp. */
+export function daysSince(iso: string, now: Date = new Date()): number {
+  return Math.max(
+    0,
+    Math.floor((now.getTime() - new Date(iso).getTime()) / DAY),
+  );
+}
+
+/** `1 day`, `43 days`, `2,914 days`. */
+export function formatCount(
+  count: number,
+  one: string,
+  many: string = `${one}s`,
+): string {
+  return `${count.toLocaleString()} ${count === 1 ? one : many}`;
+}
+
+/** The time left until a timestamp, rounded up: `12 minutes`, `3 hours`. */
+export function formatTimeLeft(iso: string, now: Date = new Date()): string {
+  const left = new Date(iso).getTime() - now.getTime();
+  const minutes = Math.max(1, Math.ceil(left / 60_000));
+  if (minutes < 60) return formatCount(minutes, "minute");
+  const hours = Math.ceil(minutes / 60);
+  return hours < 48
+    ? formatCount(hours, "hour")
+    : formatCount(Math.ceil(hours / 24), "day");
+}
+
 /** An RFC 3339 timestamp in the browser locale, e.g. `Nov 9, 2026, 10:04 AM`. */
 export function formatDateTime(iso: string | null): string {
   if (!iso) return "Never";

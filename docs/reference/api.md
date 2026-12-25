@@ -391,6 +391,7 @@ Lists users, newest first, with `200 USERS_FETCHED`.
 | `search` | Matches part of the email or display name |
 | `email` | Matches one whole email, ignoring case. Returns that user or none. `422 EMAIL_INVALID` when it isn't an email. |
 | `status` | `active` or `disabled` |
+| `locked` | `true` for users who are [locked out](/guide/rate-limits#account-lockout) right now, `false` for everyone else. It is separate from `status`, so you can send both. |
 | `cursor`, `limit` | See [Pagination](#pagination) |
 
 ### `POST /api/v1/admin/users`
@@ -505,11 +506,63 @@ Renders a draft with sample values without saving or sending. Answers `200 EMAIL
 
 Renders a draft with sample values and sends it to the test email address in settings (`testEmail.recipient`), or to root when none is saved. Answers `200 EMAIL_TEMPLATE_TEST_SENT`. Errors: `422 EMAIL_INVALID` when no address is saved and there is no root account yet, `400 SMTP_PASSWORD_UNREADABLE`, `422 TEMPLATE_INVALID`, `502 SMTP_SEND_FAILED`. Without SMTP the message is written to the log.
 
+## Overview
+
+### `GET /api/v1/admin/overview`
+
+Admin. The totals behind the console's dashboard, with `200 OVERVIEW_FETCHED`. New, active, and used look at the last 7 days.
+
+| Field | What it holds |
+| --- | --- |
+| `users` | `total`, `new`, `active` (users with a session used in that time, signed out since or not), `unverified`, and `unverifiedNew` |
+| `agents` | `total`, `used`, and `idle`: up to four agents over 30 days old that went unused for the last 30, with `id`, `name`, and `lastUsedAt` (null if never used). Agents that are turned off are left out. |
+| `attention` | What needs an admin's attention now, most urgent first. Each entry has a `kind`. |
+| `attentionTotals` | How many there are of the kinds `attention` lists three of: `addressFailures`, `adminLocked`, `agentTokenRejected`, and `providerOff` |
+| `changes` | The newest five changes, from the audit log: `id`, `action`, `actor`, `subject` (the email or name of what changed, or null), `sections` (for `settings.updated`), and `createdAt`. Sign-ins are left out, and so are the changes users make to their own accounts and the ones the service key makes to users. |
+| `server` | `version`, `emailServer` (null while email goes to the server log), `signupOpen`, `signingKeyCreatedAt`, and `admins` |
+| `setup` | `rootEmail`, `emailReady` (an email server is set and its saved password can be read), `appNamed`, `firstSignIn`, and `hasAgent` |
+
+These are the kinds of `attention` entry. The ones that count events look at the last 24 hours. No kind adds more than three entries.
+
+| Kind | Listed when | Other fields |
+| --- | --- | --- |
+| `email_off` | No email can be sent, and a user has signed in at least once | `emailServer`: the server whose saved password can't be read, or null when no server is set |
+| `address_failures` | One address had 20 or more wrong passwords or tries on locked accounts, in your app or the console. An address is left out when most of the accounts seen there signed in at least as often as they failed, because it's more likely an office or a proxy. Tries on emails with no account aren't counted. | `address`, `count`, `accounts` (how many existing accounts it tried), `admins` (how many of those are root or admins), and `locked` (how many of those are locked now) |
+| `refresh_reused` | A refresh token was used a second time | `count`, `lastAt`, and `email` of the latest account (null if it was deleted) |
+| `admin_locked` | Root or an admin is locked out | `email`, `attempts` (wrong passwords in a row that lock an account), and `unlocksAt` |
+| `accounts_locked` | Users are locked out, other than those an `address_failures` entry covers | `count`, up to two `emails`, and `lastUnlocksAt` |
+| `agent_token_rejected` | The same wrong agent token was tried 10 or more times | `count` and `lastFour`, the end of that token |
+| `provider_off` | A sign-in provider went off because its credentials changed, until it is turned on again | `id` and `name` |
+
+### `GET /api/v1/admin/overview/sign-ins`
+
+Admin. How many sign-ins worked and how many tries failed over a range, with `200 SIGN_INS_FETCHED`. The numbers come from the audit log, so they go back only as far as it does. Admins signing in to the console aren't counted.
+
+| Query | Accepts | Default |
+| --- | --- | --- |
+| `range` | `7d`, `30d`, `3m`, `6m`, or `12m`, today included | `7d` |
+| `tz` | A time zone name such as `Asia/Jakarta`, not an offset such as `+07:00`. Days start at midnight there. | `UTC` |
+
+| Field | What it holds |
+| --- | --- |
+| `unit` | What one bar covers: `day` for 7 and 30 days, `week` for 3 and 6 months (13 and 26 weeks), `month` for 12 months. Weeks start on Monday. |
+| `bars` | One entry per day, week, or month, oldest first, with `start` (a date), `signedIn`, and `failed`. The last one is still running. Bars without sign-ins have zeros. |
+| `signedIn`, `failed` | The totals of the range |
+| `previous` | `signedIn` and `failed` for the same length of time just before the range, up to the same time of day as now. Null when the audit log doesn't go back that far. |
+| `recordsFrom` | When the oldest audit record is from |
+| `methods` | Successful sign-ins by `method` (`password`, `otp`, or `sso`), most used first, with `count`. For `sso`, `provider` has the provider's `id`, `name`, and `preset`. It is null for providers that were removed, which are counted together. |
+| `reasons` | Failed tries by `reason`, most common first, with `count`: `password` (wrong password), `locked` (the account was locked), or why single sign-on failed, such as `account_not_found`, `domain_not_allowed`, or `browser_mismatch` (it came back in another browser, or without its cookie) |
+| `hours` | The range added up by hour of the week: `weekday` (1 is Monday), `hour` (0 to 23), `signedIn`, and `failed`. Hours in which nothing happened are left out. |
+
+Failed tries leave out people who cancelled at their provider or ran out of time there. Some failures aren't in the audit log, so they aren't counted: a wrong emailed code, a password sign-in for an email with no account, and the right password for an account that is disabled or hasn't confirmed its email. A provider sign-in that matches no account is counted, as `account_not_found`. Errors: `400 REQUEST_INVALID` for another `range`, `400 TIME_ZONE_INVALID`, `503 COUNT_TIMED_OUT`.
+
+Counting reads a large part of the audit log, so the server runs two of these requests at a time and the rest wait. A request that isn't done after 20 seconds answers `COUNT_TIMED_OUT`.
+
 ## Audit
 
 ### `GET /api/v1/admin/audit-events`
 
-Admin. Audit records, newest first, with `200 AUDIT_EVENTS_FETCHED`. Query: `action`, `actor` (a user ID or actor label), `cursor`, `limit`. See [Audit events](/reference/audit-events).
+Admin. Audit records, newest first, with `200 AUDIT_EVENTS_FETCHED`. Query: `action`, `actor` (a user ID or actor label), `ipAddress` (one whole IPv4 or IPv6 address), `cursor`, `limit`. A value for `ipAddress` that isn't an address answers `400 REQUEST_INVALID`. See [Audit events](/reference/audit-events).
 
 ### `GET /api/v1/admin/audit-events/verify`
 

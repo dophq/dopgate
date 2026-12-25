@@ -14,6 +14,8 @@ pub struct UserQuery {
   /// `search=ana@example.com` would also return `hana@example.com`.
   pub email: Option<String>,
   pub status: Option<UserStatus>,
+  /// `true` for users locked out right now, `false` for everyone else.
+  pub locked: Option<bool>,
   /// The `nextCursor` of the previous page.
   pub cursor: Option<String>,
   /// 1 to 200. Default: 50.

@@ -252,6 +252,46 @@ test(
 );
 
 test(
+  "the Locked status lists accounts that are locked out",
+  {
+    tag: ["@console", "@users"],
+    annotation: about(
+      "Five wrong passwords lock an account. Choosing Locked under Status shows only that account, marked Locked, and puts the filter in the page address, so a reload keeps it. The chip's cross clears both.",
+    ),
+  },
+  async ({ page }) => {
+    const lou = await app.user("lou");
+    const free = await plainUser(app);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await app.api.post(
+        "/auth/login",
+        { email: lou.email, password: "not Lou's password" },
+        { record: false },
+      );
+    }
+    await openAs(page, await app.root(), "/users");
+    await expect(userRow(page, free.email)).toBeVisible();
+    await step("Choose Locked", async () => {
+      await page.getByRole("button", { name: "Filter by Status" }).click();
+      await page.getByRole("menuitem", { name: "Locked" }).click();
+      await expect(page.getByTestId("user-row")).toHaveCount(1);
+      await expect(userRow(page, lou.email).getByText("Locked", { exact: true })).toBeVisible();
+    });
+    await step("A reload keeps the filter", async () => {
+      await expect(page).toHaveURL(/\/users\?status=locked$/);
+      await page.reload();
+      await expect(page.getByTestId("filter-chip")).toContainText("Status: Locked");
+      await expect(page.getByTestId("user-row")).toHaveCount(1);
+    });
+    await step("Clear the chip", async () => {
+      await page.getByRole("button", { name: "Clear Status filter" }).click();
+      await expect(page).toHaveURL(/\/users$/);
+      await expect(userRow(page, free.email)).toBeVisible();
+    });
+  },
+);
+
+test(
   "a row opens the user page and the breadcrumb leads back",
   {
     tag: ["@console", "@users"],

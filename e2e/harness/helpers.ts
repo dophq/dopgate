@@ -1,7 +1,7 @@
 // Small helpers every suite can use. Look here before you write a new one.
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { COOKIE_MODE } from "./api.ts";
 import { PASSWORD, type Admin, type App } from "./index.ts";
 
@@ -99,4 +99,22 @@ export async function signOutOnPage(page: Page): Promise<void> {
   await page.getByTestId("account-menu-button").click();
   await page.getByTestId("sign-out-button").click();
   await expect(page).toHaveURL(/\/sign-in$/);
+}
+
+/**
+ * Puts a finger on the middle of an element, slides it and lifts it. The page
+ * needs `hasTouch`. Playwright has only a tap, and a mouse can't scroll a page
+ * the way a finger does.
+ */
+export async function slideFinger(target: Locator, byX: number, byY: number): Promise<void> {
+  const touch = await target.page().context().newCDPSession(target.page());
+  const box = (await target.boundingBox())!;
+  const at = (part: number) => [
+    { x: box.x + box.width / 2 + byX * part, y: box.y + box.height / 2 + byY * part },
+  ];
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  for (const part of [0.25, 0.5, 0.75, 1])
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(part) });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await touch.detach();
 }

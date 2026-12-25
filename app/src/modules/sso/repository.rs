@@ -123,18 +123,45 @@ pub async fn insert_provider(
   .await
 }
 
+/// Why a provider was turned off, as the audit log names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OffReason {
+  Requested,
+  CredentialsChanged,
+}
+
+impl OffReason {
+  pub fn as_str(self) -> &'static str {
+    match self {
+      Self::Requested => "requested",
+      Self::CredentialsChanged => "credentials_changed",
+    }
+  }
+}
+
+/// Whether a provider is on after an update.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Switch {
+  On,
+  /// Off since this update.
+  TurnedOff(OffReason),
+  /// It was off already, and keeps its reason.
+  StaysOff,
+}
+
 /// Write every field. `forget_test` clears the last test, which also turns
 /// the provider off: the table refuses a provider that is on and untested.
 pub async fn update_provider(
   connection: &mut PgConnection,
   id: &str,
   fields: &ProviderFields<'_>,
-  enabled: bool,
+  switch: Switch,
   forget_test: bool,
 ) -> Result<ProviderRow, sqlx::Error> {
   sqlx::query_as(&format!(
     "UPDATE sso_providers SET display_name = $2, issuer = $3, client_id = $4, client_secret = $5, \
        allow_signup = $6, allowed_domains = $7, enabled = $8, \
+       off_reason = CASE WHEN $8 THEN NULL ELSE COALESCE($10, off_reason) END, \
        verified_at = CASE WHEN $9 THEN NULL ELSE verified_at END, \
        tested_email = CASE WHEN $9 THEN NULL ELSE tested_email END, \
        updated_at = now() \
@@ -147,8 +174,12 @@ pub async fn update_provider(
   .bind(fields.client_secret)
   .bind(fields.allow_signup)
   .bind(fields.allowed_domains)
-  .bind(enabled)
+  .bind(switch == Switch::On)
   .bind(forget_test)
+  .bind(match switch {
+    Switch::TurnedOff(reason) => Some(reason.as_str()),
+    Switch::On | Switch::StaysOff => None,
+  })
   .fetch_one(connection)
   .await
 }
@@ -358,6 +389,20 @@ pub async fn consume_flow(
   .bind(state_hash)
   .bind(binding_hash)
   .fetch_optional(executor)
+  .await
+}
+
+/// Whether a flow still waits for its callback: unused and in time.
+pub async fn is_waiting(
+  executor: impl PgExecutor<'_>,
+  flow_id: &str,
+) -> Result<bool, sqlx::Error> {
+  sqlx::query_scalar(
+    "SELECT EXISTS (SELECT 1 FROM sso_flows \
+     WHERE id = $1 AND consumed_at IS NULL AND expires_at > now())",
+  )
+  .bind(flow_id)
+  .fetch_one(executor)
   .await
 }
 

@@ -6,6 +6,48 @@ All notable changes to Dopgate are documented in this file. The format follows
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-25
+
+The console opens on a dashboard with sign-ins, recent changes and what needs
+your attention. Before upgrading, back up the database: going back to 0.1.1
+means restoring that backup.
+
+### Added
+
+- The console opens on a [Dashboard](docs/guide/admin-console.md#dashboard)
+  with totals, sign-ins per day, latest changes, idle agents and warnings, such
+  as locked accounts or a burst of failed sign-ins. New servers see the setup
+  steps first.
+- [Sign-in activity](docs/guide/admin-console.md#sign-in-activity) shows
+  sign-ins, methods, why sign-ins fail and the busiest hours of the week over
+  30 days, 3, 6 or 12 months.
+- `GET /api/v1/admin/overview` returns the dashboard's totals, warnings and
+  latest changes. `GET /api/v1/admin/overview/sign-ins` counts sign-ins and
+  failures over time.
+- Filter the audit log by IP address and the users list by **Locked**. In the
+  API, `/admin/audit-events` takes `ipAddress` and `/admin/users` takes `locked`.
+
+### Changed
+
+- **Breaking:** Startup applies two migrations for the dashboard, and 0.1.1
+  can't start on the database afterwards. Back up before upgrading.
+- Single sign-on that comes back in another browser, or without its cookie, is
+  in the audit log as `browser_mismatch`. Your app still gets `expired`.
+- Signing in and finishing setup open the Dashboard instead of Users.
+- `compose.yml` runs without a `.env` file, so Dopbase can supply the values:
+  `dopbase run -- docker compose up -d`. It needs Compose 2.24 or newer.
+- Rebuilding the Docker image from source after a code change no longer
+  recompiles the dependencies.
+
+### Fixed
+
+- A record with an unusual character in it no longer stops the audit log from
+  loading.
+- On a user's page, sending a reset code and signing out sessions show up in the
+  audit log without a reload.
+- **Audit log** in the sidebar clears the filters when the audit log is already
+  open.
+
 ## 0.1.1 - 2026-12-24
 
 Your app's users can sign in through Google, GitHub, Keycloak or any OpenID

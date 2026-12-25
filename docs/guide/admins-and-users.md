@@ -75,7 +75,7 @@ An account is `active` or `disabled`. Disabling a user (`POST /api/v1/admin/user
 
 ## Listing and searching
 
-`GET /api/v1/admin/users` returns users newest first, 50 per page by default and at most 200. Filter with `search` (matches the email or display name) and `status`, and pass `nextCursor` back as `cursor` for the next page.
+`GET /api/v1/admin/users` returns users newest first, 50 per page by default and at most 200. Filter with `search` (matches the email or display name), `status`, and `locked=true` for users who are locked out right now, and pass `nextCursor` back as `cursor` for the next page.
 
 ```bash
 curl "https://auth.example.com/api/v1/admin/users?search=ana&status=active&limit=20" \

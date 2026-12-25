@@ -15,6 +15,16 @@ export const keys = {
   public: {
     methods: [PUBLIC, "auth-methods"] as EntryKey,
   },
+  dashboard: {
+    root: ["dashboard"] as EntryKey,
+    overview: ["dashboard", "overview"] as EntryKey,
+    signIns: (range: string, timeZone: string): EntryKey => [
+      "dashboard",
+      "sign-ins",
+      range,
+      timeZone,
+    ],
+  },
   users: {
     root: ["users"] as EntryKey,
     list: (filters: Record<string, string | null>): EntryKey => [

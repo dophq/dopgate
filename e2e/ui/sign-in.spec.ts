@@ -13,14 +13,14 @@ test(
   {
     tag: ["@console", "@smoke"],
     annotation: about(
-      "Nobody is signed in, so the console's front door is the sign-in page: an email and password form with an option to get a code by email. The home page is a redirect to Users, so sign-in keeps ?redirect=/users and returns there.",
+      "Nobody is signed in, so the console's front door is the sign-in page: an email and password form with an option to get a code by email. The home page is a redirect to the dashboard, so sign-in keeps ?redirect=/dashboard and returns there.",
     ),
   },
   async ({ page }) => {
     await step("Open the home page", async () => {
       await page.goto("/");
-      // The home page is a redirect to Users, so that is the address kept.
-      await expect(page).toHaveURL(/\/sign-in\?redirect=(%2F|\/)users$/);
+      // The home page is a redirect to the dashboard, so that is the address kept.
+      await expect(page).toHaveURL(/\/sign-in\?redirect=(%2F|\/)dashboard$/);
     });
     await step("The form offers a password and an emailed code", async () => {
       await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -39,15 +39,15 @@ test(
   {
     tag: ["@console", "@smoke", "@auth"],
     annotation: about(
-      "Root signs in on the sign-in page and lands on Users. The account menu shows the email and the Root role. A reload keeps the session through the refresh cookie, and the sign-in page is closed to someone who is already in.",
+      "Root signs in on the sign-in page and lands on the dashboard. The account menu shows the email and the Root role. A reload keeps the session through the refresh cookie, and the sign-in page is closed to someone who is already in.",
     ),
   },
   async ({ page }) => {
     await step("Sign in as root", async () => {
       await page.goto("/sign-in");
       await signInOnPage(page, ROOT_EMAIL, PASSWORD);
-      await expect(page).toHaveURL(/\/users$/);
-      await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
+      await expect(page).toHaveURL(/\/dashboard$/);
+      await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
     });
     await step("The account menu shows the email and Root", async () => {
       const menu = page.getByTestId("account-menu-button");
@@ -62,12 +62,12 @@ test(
     });
     await step("Reload the page and stay signed in", async () => {
       await page.reload();
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/dashboard$/);
       await expect(page.getByTestId("account-menu-button")).toContainText(ROOT_EMAIL);
     });
-    await step("The sign-in page sends a signed-in admin to Users", async () => {
+    await step("The sign-in page sends a signed-in admin to the dashboard", async () => {
       await page.goto("/sign-in");
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/dashboard$/);
     });
   },
 );
@@ -85,7 +85,7 @@ test(
     await step("Sign in as the admin", async () => {
       await page.goto("/sign-in");
       await signInOnPage(page, sam.email);
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/dashboard$/);
     });
     await step("The menu says Admin", async () => {
       const menu = page.getByTestId("account-menu-button");
@@ -109,7 +109,7 @@ test(
     await step("Sign in and sign out from the account menu", async () => {
       await page.goto("/sign-in");
       await signInOnPage(page, sam.email);
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/dashboard$/);
       await signOutOnPage(page);
     });
     await step("A protected page now redirects and keeps its address", async () => {
@@ -130,7 +130,7 @@ test(
       await signOutOnPage(page);
       await page.goto("/sign-in?redirect=//example.com/phish");
       await signInOnPage(page, sam.email);
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/dashboard$/);
     });
   },
 );
@@ -256,7 +256,7 @@ test(
   {
     tag: ["@console", "@auth"],
     annotation: about(
-      "Email me a code moves to the code step and emails a 6-digit code to the admin. Typing it in signs in and opens Users. The last digit submits by itself.",
+      "Email me a code moves to the code step and emails a 6-digit code to the admin. Typing it in signs in and opens the dashboard. The last digit submits by itself.",
     ),
   },
   async ({ page }) => {
@@ -275,7 +275,7 @@ test(
     });
     await step("Enter the code from the email", async () => {
       await enterCode(page, await app.mail.code(sam.email));
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/dashboard$/);
       await expect(page.getByTestId("account-menu-button")).toContainText(sam.email);
     });
   },
@@ -317,7 +317,7 @@ test(
       const before = await app.mail.count(sam.email);
       await page.getByTestId("sign-in-form").getByRole("button", { name: "Email me a code" }).click();
       await enterCode(page, await app.mail.code(sam.email, { after: before }));
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/dashboard$/);
     });
   },
 );

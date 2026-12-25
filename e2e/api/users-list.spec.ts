@@ -343,3 +343,42 @@ test(
     });
   },
 );
+
+test(
+  "the locked filter lists the accounts that are locked out",
+  {
+    tag: ["@users", "@limits"],
+    annotation: about(
+      "Five wrong passwords lock an account. locked=true lists it and locked=false lists everyone else. It combines with status, so a locked account that is also disabled shows under both. A value other than true or false is REQUEST_INVALID.",
+    ),
+  },
+  async () => {
+    const lou = await app.user("lou");
+    const free = await app.user("free");
+    const ids = async (query: string) =>
+      (await app.service.get(`/admin/users?${query}`)).data.items.map((user: any) => user.id);
+    await step("Lou's password is wrong five times", async () => {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await app.api.post("/auth/login", { email: lou.email, password: "not Lou's password" });
+      }
+    });
+    await step("locked=true lists Lou", async () => {
+      expect(await ids("locked=true")).toEqual([lou.id]);
+    });
+    await step("locked=false lists the others", async () => {
+      const others = await ids("locked=false&limit=200");
+      expect(others).toContain(free.id);
+      expect(others).not.toContain(lou.id);
+    });
+    await step("It combines with status", async () => {
+      expect(await ids("locked=true&status=disabled")).toEqual([]);
+      await app.service.must("POST", `/admin/users/${lou.id}/disable`);
+      expect(await ids("locked=true&status=disabled")).toEqual([lou.id]);
+    });
+    await step("Another value is REQUEST_INVALID", async () => {
+      const page = await app.service.get("/admin/users?locked=maybe");
+      expect(page.status).toBe(400);
+      expect(page.code).toBe("REQUEST_INVALID");
+    });
+  },
+);

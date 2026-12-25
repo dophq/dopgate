@@ -3,7 +3,9 @@ import type {
   Admin,
   AdminUser,
   ConsoleTokens,
+  Overview,
   Session,
+  SignIns,
   SsoPreset,
   SsoProvider,
 } from "~/services/types";
@@ -110,6 +112,76 @@ export function ssoProviderFixture(
     linkedAccounts: 38,
     createdAt: "2026-12-01T10:00:00Z",
     updatedAt: "2026-12-02T10:00:00Z",
+    ...overrides,
+  };
+}
+
+/** The dashboard of a server that is in use, with nothing wrong. */
+export function overviewFixture(overrides: Partial<Overview> = {}): Overview {
+  return {
+    users: {
+      total: 2481,
+      new: 64,
+      active: 1132,
+      unverified: 87,
+      unverifiedNew: 9,
+    },
+    agents: { total: 38, used: 31, idle: [] },
+    attention: [],
+    attentionTotals: {
+      addressFailures: 0,
+      adminLocked: 0,
+      agentTokenRejected: 0,
+      providerOff: 0,
+    },
+    changes: [],
+    server: {
+      version: "0.1.2",
+      emailServer: "smtp.acme.dev",
+      signupOpen: true,
+      signingKeyCreatedAt: "2026-11-12T10:00:00Z",
+      admins: 3,
+    },
+    setup: {
+      rootEmail: "root@example.com",
+      emailReady: true,
+      appNamed: true,
+      firstSignIn: true,
+      hasAgent: true,
+    },
+    ...overrides,
+  };
+}
+
+/** A week of sign-ins up to Thursday, December 24, with one bad Wednesday. */
+export function signInsFixture(overrides: Partial<SignIns> = {}): SignIns {
+  return {
+    unit: "day",
+    bars: [
+      { start: "2026-12-18", signedIn: 512, failed: 12 },
+      { start: "2026-12-19", signedIn: 298, failed: 5 },
+      { start: "2026-12-20", signedIn: 274, failed: 8 },
+      { start: "2026-12-21", signedIn: 548, failed: 15 },
+      { start: "2026-12-22", signedIn: 572, failed: 11 },
+      { start: "2026-12-23", signedIn: 604, failed: 71 },
+      { start: "2026-12-24", signedIn: 230, failed: 20 },
+    ],
+    signedIn: 3038,
+    failed: 142,
+    previous: { signedIn: 2914, failed: 61 },
+    recordsFrom: "2026-01-05T10:00:00Z",
+    methods: [
+      { method: "password", provider: null, count: 1702 },
+      { method: "otp", provider: null, count: 841 },
+    ],
+    reasons: [
+      { reason: "password", count: 100 },
+      { reason: "locked", count: 42 },
+    ],
+    hours: [
+      { weekday: 3, hour: 3, signedIn: 0, failed: 64 },
+      { weekday: 3, hour: 10, signedIn: 90, failed: 4 },
+    ],
     ...overrides,
   };
 }

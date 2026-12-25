@@ -232,6 +232,8 @@ pub struct ListFilter<'a> {
   /// An exact, already normalized email.
   pub email: Option<&'a str>,
   pub status: Option<UserStatus>,
+  /// Whether a lock is still running.
+  pub locked: Option<bool>,
   /// Rows strictly older than this (created_at, id).
   pub before: Option<(DateTime<Utc>, &'a str)>,
   pub limit: i64,
@@ -261,6 +263,7 @@ pub async fn list(
        AND ($2::TEXT IS NULL OR status = $2) \
        AND ($3::TIMESTAMPTZ IS NULL OR (created_at, id) < ($3, $4)) \
        AND ($6::TEXT IS NULL OR email = $6) \
+       AND ($7::BOOLEAN IS NULL OR COALESCE(locked_until > now(), FALSE) = $7) \
      ORDER BY created_at DESC, id DESC LIMIT $5"
   ))
   .bind(pattern)
@@ -269,6 +272,7 @@ pub async fn list(
   .bind(before_id)
   .bind(filter.limit)
   .bind(filter.email)
+  .bind(filter.locked)
   .fetch_all(pool)
   .await
 }

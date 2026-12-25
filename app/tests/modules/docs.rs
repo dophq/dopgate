@@ -31,6 +31,7 @@ async fn openapi_lists_working_modules_only() {
     "settings",
     "email-templates",
     "audit",
+    "overview",
   ] {
     assert!(tags.contains(tag), "missing tag {tag}");
   }

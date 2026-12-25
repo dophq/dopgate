@@ -71,6 +71,73 @@ async fn a_0_1_0_database_with_data_upgrades() {
   assert_eq!(provider, None);
 }
 
+/// The last migration 0.1.1 shipped.
+const LAST_SHIPPED_IN_0_1_1: i64 = 20261127233615;
+
+/// A provider that new credentials turned off before the upgrade keeps its
+/// warning. One of the records holds `\u0000`, which jsonb refuses.
+#[tokio::test]
+async fn providers_that_are_off_keep_the_reason_when_0_1_1_upgrades() {
+  let (db, _guard) = support::database().await;
+  MIGRATOR
+    .undo(db.pool(), LAST_SHIPPED_IN_0_1_1)
+    .await
+    .unwrap();
+  for (id, enabled, records) in [
+    (
+      "changed",
+      false,
+      &[
+        ("disabled", "requested"),
+        ("disabled", "credentials_changed"),
+      ][..],
+    ),
+    ("requested", false, &[("disabled", "requested")]),
+    ("back_on", true, &[("disabled", "credentials_changed")]),
+    ("never_on", false, &[]),
+  ] {
+    sqlx::query(
+      "INSERT INTO sso_providers(id,preset,display_name,issuer,client_id,client_secret,enabled,verified_at,created_at,updated_at) \
+       VALUES($1,'generic',$1,'https://idp.example.com',$1,'secret',$2,now(),now(),now())",
+    )
+    .bind(id)
+    .bind(enabled)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    for (index, (action, reason)) in records.iter().enumerate() {
+      sqlx::query(
+        "INSERT INTO audit_events(id,actor_type,action,resource_type,resource_id,metadata,created_at) \
+         VALUES($1 || $2,'root','sso_provider.' || $3,'sso_provider',$1,$4,'2026-12-0' || $2 || 'T10:00:00.000000Z')",
+      )
+      .bind(id)
+      .bind((index + 1).to_string())
+      .bind(action)
+      .bind(serde_json::json!({ "reason": reason, "note": "\u{0}" }).to_string())
+      .execute(db.pool())
+      .await
+      .unwrap();
+    }
+  }
+
+  db.migrate().await.unwrap();
+
+  let reasons: Vec<(String, Option<String>)> =
+    sqlx::query_as("SELECT id, off_reason FROM sso_providers ORDER BY id")
+      .fetch_all(db.pool())
+      .await
+      .unwrap();
+  assert_eq!(
+    reasons,
+    [
+      ("back_on".into(), None),
+      ("changed".into(), Some("credentials_changed".into())),
+      ("never_on".into(), None),
+      ("requested".into(), Some("requested".into())),
+    ]
+  );
+}
+
 /// Every table, sqlx's bookkeeping included, lands in dopgate's schema, so
 /// an app sharing the database never sees them in `public`.
 #[tokio::test]

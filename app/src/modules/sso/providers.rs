@@ -5,7 +5,12 @@
 
 use axum::http::StatusCode;
 
-use super::{flows, idp, model::*, presets, repository};
+use super::{
+  flows, idp,
+  model::*,
+  presets,
+  repository::{self, OffReason, Switch},
+};
 use crate::{
   constants::{
     errors::{
@@ -411,6 +416,14 @@ pub async fn update(
     Some(false) => false,
     None => row.enabled && !credentials_changed,
   };
+  let switch = match (row.enabled, enabled) {
+    (_, true) => Switch::On,
+    (true, false) if credentials_changed && request.enabled.is_none() => {
+      Switch::TurnedOff(OffReason::CredentialsChanged)
+    }
+    (true, false) => Switch::TurnedOff(OffReason::Requested),
+    (false, false) => Switch::StaysOff,
+  };
   let updated = repository::update_provider(
     &mut tx,
     id,
@@ -422,7 +435,7 @@ pub async fn update(
       allow_signup: request.allow_signup.unwrap_or(row.allow_signup),
       allowed_domains: &allowed_domains,
     },
-    enabled,
+    switch,
     credentials_changed,
   )
   .await
@@ -453,16 +466,15 @@ pub async fn update(
     } else {
       "sso_provider.disabled"
     };
-    let reason = if !enabled && credentials_changed && request.enabled.is_none() {
-      "credentials_changed"
-    } else {
-      "requested"
+    let reason = match switch {
+      Switch::TurnedOff(reason) => reason,
+      Switch::On | Switch::StaysOff => OffReason::Requested,
     };
     audit::service::record(
       &mut tx,
       audit::service::Event::by(actor, action)
         .resource("sso_provider", Some(id))
-        .metadata(serde_json::json!({ "reason": reason })),
+        .metadata(serde_json::json!({ "reason": reason.as_str() })),
     )
     .await?;
   }

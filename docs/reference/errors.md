@@ -35,6 +35,7 @@ Errors that come from the HTTP layer itself, such as malformed JSON, a missing f
 | `CAPABILITIES_INVALID` | 422 | An agent's capabilities aren't a flat object of strings, numbers, true or false, and lists of strings, or are over 4 KB. |
 | `CODE_EXPIRED` | 400 | The emailed code is past its lifetime. |
 | `CODE_INVALID` | 400 | The code is wrong, used up after too many wrong tries, or there is no code for this email and purpose. |
+| `COUNT_TIMED_OUT` | 503 | Counting sign-ins took longer than 20 seconds, waiting for other counts included. Try again, or ask for a shorter range. |
 | `EMAIL_INVALID` | 422 | The email isn't valid, an email change names the current address, or the service key sends an SMTP test without `to`. `400` when the service key asks for an email template test, which it has no address for. |
 | `EMAIL_NOT_VERIFIED` | 403 | Sign-in with the right password while the email is unconfirmed and settings require it. Send a new code with `POST /auth/verification/send` and confirm it to sign in. |
 | `EMAIL_TAKEN` | 409 | Another account already uses this email. |
@@ -70,6 +71,7 @@ Errors that come from the HTTP layer itself, such as malformed JSON, a missing f
 | `SSO_SECRET_UNREADABLE` | 409 | The provider's saved client secret can't be decrypted because `DOPGATE_SERVICE_KEY` changed or was removed. Enter it again. |
 | `SSO_SERVICE_KEY_REQUIRED` | 409 | Saving a client secret without `DOPGATE_SERVICE_KEY`. |
 | `TEMPLATE_INVALID` | 422 | An email template draft has an empty or too long subject, an empty or too large body, an unclosed placeholder, or an unknown variable. |
+| `TIME_ZONE_INVALID` | 400 | The `tz` of a sign-ins request isn't a time zone the database knows. |
 | `TOKEN_EXPIRED` | 401 | A personal token traded at `/auth/token` is past its expiry. |
 | `TOKEN_INVALID` | 401 | The access token is invalid, expired, signed by an unknown key, or its session or personal token ended; the refresh token is unknown, used, expired, or its session ended; or the token traded at `/auth/token` is wrong or deleted. |
 | `TOKEN_NAME_TAKEN` | 409 | The user already has a personal token with this name. |

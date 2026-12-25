@@ -5,7 +5,7 @@ description: "Run PostgreSQL and Dopgate with Docker Compose, sign in to the adm
 
 # Quick start
 
-This page runs Dopgate and PostgreSQL on your machine with Docker Compose, signs you in to the admin console as root, and makes a first API call. It takes a few minutes. You need Docker with the Compose plugin and a clone of the Dopgate repository. To skip the clone and the build, run the [image from Docker Hub](/self-hosting/docker#pull-it) instead.
+This page runs Dopgate and PostgreSQL on your machine with Docker Compose, signs you in to the admin console as root, and makes a first API call. It takes a few minutes. You need Docker with Compose 2.24 or newer and a clone of the Dopgate repository. To skip the clone and the build, run the [image from Docker Hub](/self-hosting/docker#pull-it) instead.
 
 ## 1. Fill in the environment file
 
@@ -23,6 +23,20 @@ Open `.env` and change at least these values:
 | `DOPGATE_PUBLIC_URL` | The URL your app reaches Dopgate on. Keep `http://localhost:8850` on your machine. |
 | `DOPGATE_ROOT_EMAIL` | Your email. The first start creates the root account for it. |
 | `DOPGATE_ALLOWED_ORIGINS` | Your frontend's origin, such as `http://localhost:3000`. |
+
+::: tip Keep the values in Dopbase
+`compose.yml` also runs without a `.env` file. [Dopbase](https://dopbase.com), our secrets manager, stores each value encrypted and hands it to Compose when it starts, so no file in the project holds your passwords:
+
+```bash
+dopbase init dopgate/development --from .env.example
+dopbase secret set POSTGRES_PASSWORD --generate
+dopbase secret set DOPGATE_SERVICE_KEY --generate
+dopbase secret set DOPGATE_ROOT_EMAIL
+dopbase run -- docker compose up -d
+```
+
+Put `dopbase run --` in front of every `docker compose` command on this page. The [README](https://github.com/dophq/dopgate#quick-start) shows how to install Dopbase and sign in.
+:::
 
 Leave `DOPGATE_SMTP_URL` empty for now. You can add an SMTP server later in the console, and until then Dopgate writes every email, codes included, to its log. [Environment variables](/reference/environment-variables) lists everything else you can set.
 

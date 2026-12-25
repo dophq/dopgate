@@ -5,6 +5,7 @@ export { default as CheckIcon } from "./Check.icon.vue";
 export { default as ChevronDownIcon } from "./ChevronDown.icon.vue";
 export { default as ChevronRightIcon } from "./ChevronRight.icon.vue";
 export { default as CopyIcon } from "./Copy.icon.vue";
+export { default as DashboardIcon } from "./Dashboard.icon.vue";
 export { default as DopgateIcon } from "./Dopgate.icon.vue";
 export { default as ExternalLinkIcon } from "./ExternalLink.icon.vue";
 export { default as EyeIcon } from "./Eye.icon.vue";

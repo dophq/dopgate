@@ -111,6 +111,9 @@ const ROUTES: Route[] = [
   r("POST", "/admin/email-templates/{name}/test", "admin", {}),
   // Signing keys. Rotating is run last by its own test.
   r("GET", "/admin/keys", "admin"),
+  // The dashboard's numbers.
+  r("GET", "/admin/overview", "admin"),
+  r("GET", "/admin/overview/sign-ins", "admin"),
   // Audit.
   r("GET", "/admin/audit-events", "admin"),
   r("GET", "/admin/audit-events/verify", "admin"),

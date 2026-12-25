@@ -531,3 +531,33 @@ async fn rejected_agent_tokens_are_recorded() {
     .await;
   assert_eq!(events["data"]["items"][0]["metadata"]["kind"], "agent");
 }
+
+/// A made-up token can hold anything, and the audit log keeps only what the
+/// end of a real one could be.
+#[tokio::test]
+async fn a_rejected_token_no_agent_could_have_keeps_no_last_four() {
+  let (app, root, _, _) = app_with_user().await;
+  for token in ["dga_abc\u{0}", "dga_abc\u{e9}"] {
+    let (status, _) = trade(&app, token).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{token:?}");
+  }
+  let (status, events) = app
+    .request_with(
+      Method::GET,
+      "/api/v1/admin/audit-events?action=agent.token_rejected",
+      None,
+      Some(&root),
+    )
+    .await;
+  assert_eq!(status, StatusCode::OK, "{events}");
+  let kept: Vec<&Value> = events["data"]["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|item| &item["metadata"])
+    .collect();
+  assert_eq!(
+    kept,
+    [&json!({ "kind": "agent" }), &json!({ "kind": "agent" })]
+  );
+}

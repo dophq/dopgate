@@ -115,7 +115,7 @@ test(
   {
     tag: ["@setup", "@smoke"],
     annotation: about(
-      "Creating the root account signs the new admin straight in on the Users page. Signing out and in again works with the same password. A second browser that still shows the form learns the server is already set up, and /setup now redirects to sign-in.",
+      "Creating the root account signs the new admin straight in on the dashboard. Signing out and in again works with the same password. A second browser that still shows the form learns the server is already set up, and /setup now redirects to sign-in.",
     ),
   },
   async ({ page, newContext }) => {
@@ -138,9 +138,9 @@ test(
       await form.getByLabel("Confirm password").fill(PASSWORD);
       await form.getByRole("button", { name: "Create root account" }).click();
     });
-    await step("Root lands on Users with its own email and role in the menu", async () => {
-      await expect(page).toHaveURL(/\/users$/);
-      await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
+    await step("Root lands on the dashboard with its own email and role in the menu", async () => {
+      await expect(page).toHaveURL(/\/dashboard$/);
+      await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
       const menu = page.getByTestId("account-menu-button");
       await expect(menu).toContainText(ROOT);
       await expect(menu).toContainText("Root");
@@ -161,7 +161,7 @@ test(
       await page.getByTestId("sign-out-button").click();
       await expect(page).toHaveURL(/\/sign-in$/);
       await signInOnPage(page, ROOT, PASSWORD);
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/dashboard$/);
     });
     await step("/setup now redirects to sign-in for a visitor", async () => {
       await late.goto("/setup");
@@ -170,7 +170,7 @@ test(
     });
     await step("And for the signed-in admin", async () => {
       await page.goto("/setup");
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/dashboard$/);
     });
   },
 );

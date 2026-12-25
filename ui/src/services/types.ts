@@ -346,3 +346,169 @@ export interface AuditVerification {
     status: "matched" | "mismatch" | "missing" | "pruned";
   } | null;
 }
+
+/** Everything on the dashboard apart from sign-ins. */
+export interface Overview {
+  users: {
+    total: number;
+    /** Created in the last 7 days, and so are `unverifiedNew`. */
+    new: number;
+    /** With a session used in the last 7 days. */
+    active: number;
+    unverified: number;
+    unverifiedNew: number;
+  };
+  agents: {
+    total: number;
+    /** In the last 7 days. */
+    used: number;
+    idle: IdleAgent[];
+  };
+  /** At most three of each kind. */
+  attention: Attention[];
+  attentionTotals: AttentionTotals;
+  changes: Change[];
+  server: ServerDetails;
+  setup: SetupProgress;
+}
+
+/** How far back a sign-ins read goes. */
+export type SignInRange = "7d" | "30d" | "3m" | "6m" | "12m";
+
+/** What one bar covers. Weeks start on Monday. */
+export type BarUnit = "day" | "week" | "month";
+
+/** The sign-ins of one day, week or month. */
+export interface SignInBar {
+  /** The day it starts on, as `YYYY-MM-DD` in the zone that was asked for. */
+  start: string;
+  signedIn: number;
+  failed: number;
+}
+
+/** Successful sign-ins with one method, or with one provider. */
+export interface SignInMethodCount {
+  method: Session["method"];
+  /** Null when the method isn't single sign-on, or the provider is gone. */
+  provider: { id: string; name: string; preset: string } | null;
+  count: number;
+}
+
+/** Why sign-ins failed, by the server's code for it. */
+export interface SignInReasonCount {
+  reason: string;
+  count: number;
+}
+
+/** Sign-ins in one hour of the week, added up over the range. */
+export interface SignInHour {
+  /** From 1 for Monday to 7 for Sunday. */
+  weekday: number;
+  /** From 0 to 23. */
+  hour: number;
+  signedIn: number;
+  failed: number;
+}
+
+export interface SignIns {
+  unit: BarUnit;
+  bars: SignInBar[];
+  signedIn: number;
+  failed: number;
+  /** The same length of time before. Null when the records don't cover it. */
+  previous: { signedIn: number; failed: number } | null;
+  /** When the oldest audit record is from. */
+  recordsFrom: string | null;
+  /** Most used first. */
+  methods: SignInMethodCount[];
+  /** Most common first. */
+  reasons: SignInReasonCount[];
+  /** Hours in which nothing happened are left out. */
+  hours: SignInHour[];
+}
+
+export interface IdleAgent {
+  id: string;
+  name: string;
+  /** Null for an agent that was never used. */
+  lastUsedAt: string | null;
+}
+
+/** How many there are of the kinds the overview lists three of. */
+export interface AttentionTotals {
+  addressFailures: number;
+  adminLocked: number;
+  agentTokenRejected: number;
+  providerOff: number;
+}
+
+/** One thing that needs an admin's attention, told apart by `kind`. */
+export type Attention =
+  | {
+      kind: "email_off";
+      /** Set when its saved password can't be read. */
+      emailServer: string | null;
+    }
+  | {
+      kind: "address_failures";
+      address: string;
+      count: number;
+      accounts: number;
+      /** How many of those accounts are root or admins. */
+      admins: number;
+      /** How many of those accounts are locked now. */
+      locked: number;
+    }
+  | {
+      kind: "refresh_reused";
+      count: number;
+      /** Whose session the last one was. Null when the account is gone. */
+      email: string | null;
+      lastAt: string;
+    }
+  | {
+      kind: "admin_locked";
+      email: string;
+      /** How many wrong passwords in a row lock an account. */
+      attempts: number;
+      unlocksAt: string;
+    }
+  | {
+      kind: "accounts_locked";
+      count: number;
+      /** Up to two of them. */
+      emails: string[];
+      lastUnlocksAt: string;
+    }
+  | { kind: "agent_token_rejected"; count: number; lastFour: string }
+  | { kind: "provider_off"; id: string; name: string };
+
+export interface Change {
+  id: string;
+  action: string;
+  /** An admin's email, or `service`, `setup` or `cli`. */
+  actor: string | null;
+  /** Null when nothing names it, such as an account deleted since. */
+  subject: string | null;
+  /** The sections a `settings.updated` change touched. */
+  sections: string[] | null;
+  createdAt: string;
+}
+
+export interface ServerDetails {
+  version: string;
+  /** Null while email only goes to the server log. */
+  emailServer: string | null;
+  signupOpen: boolean;
+  signingKeyCreatedAt: string | null;
+  admins: number;
+}
+
+export interface SetupProgress {
+  rootEmail: string | null;
+  /** An email server is set and its password can be read. */
+  emailReady: boolean;
+  appNamed: boolean;
+  firstSignIn: boolean;
+  hasAgent: boolean;
+}

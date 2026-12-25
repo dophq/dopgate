@@ -102,6 +102,46 @@ async fn the_email_filter_matches_one_whole_email() {
   assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
+/// The time a lock ended stays on the row until the next sign-in, so a row
+/// with a `locked_until` is not always a locked account.
+#[tokio::test]
+async fn the_locked_filter_follows_the_clock() {
+  let app = TestApp::new().await;
+  let root = app.root_token().await;
+  for (name, lock) in [
+    ("locked", Some("5 minutes")),
+    ("expired", Some("-5 minutes")),
+    ("never", None),
+  ] {
+    let email = format!("{name}@example.com");
+    app.create_user(&root, &email).await;
+    sqlx::query("UPDATE users SET locked_until = now() + $2::TEXT::INTERVAL WHERE email = $1")
+      .bind(&email)
+      .bind(lock)
+      .execute(app.state.db.pool())
+      .await
+      .unwrap();
+  }
+  let find = |locked: bool| {
+    let (app, root) = (&app, &root);
+    async move {
+      let path = format!("/api/v1/admin/users?locked={locked}");
+      let (_, body) = app.request_with(Method::GET, &path, None, Some(root)).await;
+      let items = body["data"]["items"].as_array().unwrap().clone();
+      items
+        .iter()
+        .map(|user| user["email"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>()
+    }
+  };
+
+  assert_eq!(find(true).await, ["locked@example.com"]);
+  assert_eq!(
+    find(false).await,
+    ["never@example.com", "expired@example.com"]
+  );
+}
+
 #[tokio::test]
 async fn admins_and_users_are_separate_accounts() {
   let app = TestApp::new().await;

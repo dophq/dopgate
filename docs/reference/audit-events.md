@@ -70,7 +70,7 @@ A failed sign-in for an email with no account isn't recorded, because there is n
 | `sso_identity.linked` | The user | `identityId`, `via` (`signup`, `auto`, or `manual`). For `auto`, `unconfirmedAccountReset` lists what was cleared from an account that never confirmed its email: `passwordRemoved`, `sessionsEnded`, `personalTokensDeleted`, `agentsDeleted`, `linksRemoved`. Unused emailed codes are voided too. The provider is the resource. |
 | `sso_identity.unlinked` | The user, or the admin who removed it | `identityId`, `providerId`; the user is the resource |
 | `sso_identity.link_failed` | `anonymous`, labelled with the email when there is one | `reason`, `userId` |
-| `user.sign_in_failed` | `anonymous`, labelled with the email when there is one | `method`: `sso`, `reason`; the provider is the resource |
+| `user.sign_in_failed` | `anonymous`, labelled with the email when there is one | `method`: `sso`, `reason`; the provider is the resource. The reasons are the ones [your app gets](/guide/single-sign-on#when-a-sign-in-is-refused), and `browser_mismatch` for a callback that opened in another browser or without its cookie, which your app gets as `expired`. |
 
 A callback with a state Dopgate never issued records nothing, so the public callback can't fill the log.
 
@@ -80,7 +80,7 @@ A callback with a state Dopgate never issued records nothing, so the public call
 | --- | --- | --- |
 | `personal_token.created` | The user | `name`, `expiresAt`; the token is the resource |
 | `personal_token.deleted` | The user, or the admin who revoked it | `name`, and `userId` when an admin revoked it |
-| `token.rejected` | `anonymous`, label `token` | `kind` (`personal` or `unknown`), and `lastFour` for `personal` only. A token traded at `/auth/token` matched nothing. A value without the `dgp_` or `dga_` prefix keeps no characters, since it may be a password pasted into the wrong field. |
+| `token.rejected` | `anonymous`, label `token` | `kind` (`personal` or `unknown`), and `lastFour` for `personal` only, unless those characters can't be from a token. A token traded at `/auth/token` matched nothing. A value without the `dgp_` or `dga_` prefix keeps no characters, since it may be a password pasted into the wrong field. |
 
 ### Agents
 
@@ -91,7 +91,7 @@ A callback with a state Dopgate never issued records nothing, so the public call
 | `agent.token_regenerated` | The owner | `name` |
 | `agent.disabled`, `agent.enabled` | The owner or an admin | `name`, `ownerId` |
 | `agent.deleted` | The owner or an admin | `name`, `ownerId` |
-| `agent.token_rejected` | `anonymous`, label `token` | `kind` (`agent`) and `lastFour`. A `dga_` token matched no agent. |
+| `agent.token_rejected` | `anonymous`, label `token` | `kind` (`agent`) and `lastFour`, unless those characters can't be from a token. A `dga_` token matched no agent. |
 
 Successful trades of personal and agent tokens aren't recorded; they update `lastUsedAt`, at most once a minute.
 
@@ -138,7 +138,7 @@ curl "https://auth.example.com/api/v1/admin/audit-events?action=user.signed_in&l
   -H "authorization: Bearer $TOKEN"
 ```
 
-Records come newest first, 50 per page by default and at most 200. Filter with `action` (an exact action name) and `actor` (an admin or user ID, or an actor label such as an email or `service`). Pass `nextCursor` back as `cursor` for the next page.
+Records come newest first, 50 per page by default and at most 200. Filter with `action` (an exact action name), `actor` (an admin or user ID, or an actor label such as an email or `service`), and `ipAddress` (one whole address, IPv4 or IPv6). Pass `nextCursor` back as `cursor` for the next page.
 
 ## Retention
 

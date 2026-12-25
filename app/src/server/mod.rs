@@ -127,6 +127,7 @@ pub async fn build_state_with_setup(config: ServerConfig) -> Result<(AppState, R
     limits: Limits::default(),
     keys,
     oidc: Default::default(),
+    counting: Default::default(),
     leaked_passwords,
     started_at: std::time::Instant::now(),
   };

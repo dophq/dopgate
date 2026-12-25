@@ -46,12 +46,16 @@ test(
       await form.getByLabel("Confirm password").fill(PASSWORD);
       await form.getByRole("button", { name: "Create root account" }).click();
     });
-    await step("Root is signed in and the users list is empty", async () => {
-      await expect(page).toHaveURL(/\/users$/);
-      await expect(page.getByTestId("users-empty")).toHaveText("No users yet.");
+    await step("Root is signed in and the dashboard lists what to set up", async () => {
+      await expect(page).toHaveURL(/\/dashboard$/);
+      await expect(page.getByTestId("get-started")).toContainText("1 of 4 done");
       await expect(page.getByTestId("account-menu-button")).toContainText(
         rootEmail,
       );
+    });
+    await step("The users list is empty", async () => {
+      await nav(page, "Users").click();
+      await expect(page.getByTestId("users-empty")).toHaveText("No users yet.");
     });
     await step("Add a second admin", async () => {
       await nav(page, "Admins").click();
@@ -87,9 +91,10 @@ test(
     const theirs = await context.newPage();
     await stepOn(theirs, "The second admin signs in from their own browser", async () => {
       await theirs.goto("/");
-      await expect(theirs).toHaveURL(/\/sign-in\?redirect=\/users$/);
+      await expect(theirs).toHaveURL(/\/sign-in\?redirect=\/dashboard$/);
       await signInOnPage(theirs, teammate);
-      await expect(theirs).toHaveURL(/\/users$/);
+      await expect(theirs).toHaveURL(/\/dashboard$/);
+      await nav(theirs, "Users").click();
       await expect(
         theirs.getByTestId("user-row").filter({ hasText: customer }),
       ).toBeVisible();
@@ -108,6 +113,13 @@ test(
         password: PASSWORD,
       });
       expect(signedIn.message).toBe("SIGNED_IN");
+    });
+    await step("With the first sign-in, the dashboard counts users", async () => {
+      await page.goto("/");
+      await expect(page.getByTestId("get-started")).toHaveCount(0);
+      await expect(
+        page.getByTestId("stat-tile").filter({ hasText: "Active users" }),
+      ).toContainText("100% of users");
     });
     await step("Root signs out", async () => {
       await signOutOnPage(page);

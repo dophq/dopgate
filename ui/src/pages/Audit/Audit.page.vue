@@ -20,13 +20,19 @@ import {
 } from "~/assets/icons";
 import { formatDateTime, formatRelativeTime } from "~/utils/format";
 import { formatJson } from "~/utils/json";
-import { actionTone, actorName, shortId, utcTimestamp } from "~/utils/audit";
-import AuditActionFilter from "./AuditActionFilter.vue";
+import {
+  actionTone,
+  actorName,
+  AUDIT_ACTIONS,
+  shortId,
+  utcTimestamp,
+} from "~/utils/audit";
+import AuditChipFilter from "./AuditChipFilter.vue";
 import { useAuditController } from "./Audit.controller";
 
 /**
  * Audit log: every change on this server, newest first. Filters narrow it
- * by action and actor and stay in the address. A row opens the event in a
+ * by action, IP address and actor and stay in the page address. A row opens the event in a
  * drawer on the right, with its metadata and where it stands in the hash
  * chain. From 1024px the table has a Resource column; below 640px the rows
  * are cards.
@@ -34,6 +40,7 @@ import { useAuditController } from "./Audit.controller";
 const {
   action,
   actor,
+  ipAddress,
   setAction,
   filtered,
   events,
@@ -107,7 +114,19 @@ const actorId = computed(() => {
       <div
         class="flex flex-wrap items-center gap-2"
         data-testid="audit-filters">
-        <AuditActionFilter v-model="actionModel" />
+        <AuditChipFilter
+          v-model="actionModel"
+          label="Action"
+          search-label="Filter by action"
+          placeholder="Type or pick an action"
+          :options="AUDIT_ACTIONS"
+          test-id="action-filter" />
+        <AuditChipFilter
+          v-model="ipAddress"
+          label="IP address"
+          search-label="Filter by IP address"
+          placeholder="Type an IP address"
+          test-id="address-filter" />
         <DgSearchField
           v-model="actor"
           class="w-full sm:w-64"
