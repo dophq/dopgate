@@ -77,8 +77,23 @@ function nextStart(start: Date, unit: Unit): Date {
   return new Date(year, month, day + (unit === "week" ? 7 : 1));
 }
 
-function monthAndDay(date: Date): string {
-  return date.toLocaleDateString(undefined, { month: "long", day: "numeric" });
+/**
+ * The days from `start` to `end`, naming the month once when both are in
+ * it: "December 21 to 24", or "21 to 24 December" where the day comes first.
+ */
+export function daySpan(start: Date, end: Date, locale?: string): string {
+  const format = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    day: "numeric",
+  });
+  const [from, to] = [format.format(start), format.format(end)];
+  if (from === to) return from;
+  if (start.getMonth() === end.getMonth()) {
+    const [first, last] = [start, end].map((date) => String(date.getDate()));
+    if (from.endsWith(` ${first}`)) return `${from} to ${last}`;
+    if (from.startsWith(`${first} `)) return `${first} to ${to}`;
+  }
+  return `${from} to ${to}`;
 }
 
 function axisLabel(range: SignInRange, unit: Unit, start: Date): string {
@@ -121,12 +136,7 @@ function barTitle(start: Date, unit: Unit, now: Date): string {
     start.getMonth(),
     start.getDate() + 6,
   );
-  const end = sunday < now ? sunday : now;
-  if (end.getMonth() !== start.getMonth())
-    return `${monthAndDay(start)} to ${monthAndDay(end)}`;
-  return end.getDate() === start.getDate()
-    ? monthAndDay(start)
-    : `${monthAndDay(start)} to ${end.getDate()}`;
+  return daySpan(start, sunday < now ? sunday : now);
 }
 
 /** The bars of a read, oldest first. */
@@ -193,6 +203,21 @@ export function axisTop(max: number): number {
 }
 
 /**
+ * The tops of the two plots. The one for failures is never under a tenth of
+ * the other, so a handful on a busy server doesn't look like a burst.
+ */
+export function axisTops(bars: Pick<ChartBar, "signedIn" | "failed">[]): {
+  signedIn: number;
+  failed: number;
+} {
+  const signedIn = axisTop(Math.max(0, ...bars.map((bar) => bar.signedIn)));
+  return {
+    signedIn,
+    failed: axisTop(Math.max(signedIn / 10, ...bars.map((bar) => bar.failed))),
+  };
+}
+
+/**
  * The bar whose failures stand out: at least half again as many as any
  * other. Only that one gets its number written above it.
  */
@@ -227,6 +252,40 @@ export function unrecordedBars(bars: ChartBar[]): number {
   return bars.filter((bar) => !bar.recorded).length;
 }
 
+/** The day the records start, with the year when it isn't this one. */
+function recordsStart(recordsFrom: string, now: Date): string {
+  const from = new Date(recordsFrom);
+  return from.toLocaleDateString(undefined, {
+    month: "long",
+    day: "numeric",
+    year: from.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
+}
+
+/**
+ * The time a read speaks for, for the lines that say there is nothing: "in
+ * the last 3 months", or "since December 18" when the records start later
+ * than the range.
+ */
+export function coveredTime(
+  range: SignInRange,
+  { bars, recordsFrom }: Pick<SignIns, "bars" | "recordsFrom">,
+  now = new Date(),
+): { during: string; recordsStartLate: boolean } {
+  const first = bars[0];
+  return recordsFrom !== null &&
+    first &&
+    new Date(recordsFrom) > localDay(first.start)
+    ? {
+        during: `since ${recordsStart(recordsFrom, now)}`,
+        recordsStartLate: true,
+      }
+    : {
+        during: `in the last ${RANGE_LABELS[range]}`,
+        recordsStartLate: false,
+      };
+}
+
 /**
  * The line for the empty start of a chart, such as "No records before
  * November 19". Null when that part is under a third of the chart, where
@@ -239,18 +298,13 @@ export function recordsNote(
 ): string | null {
   if (recordsFrom === null || unrecordedBars(bars) < bars.length / 3)
     return null;
-  const from = new Date(recordsFrom);
-  const day = from.toLocaleDateString(undefined, {
-    month: "long",
-    day: "numeric",
-    year: from.getFullYear() === now.getFullYear() ? undefined : "numeric",
-  });
-  return `No records before ${day}`;
+  return `No records before ${recordsStart(recordsFrom, now)}`;
 }
 
 const REASONS: Record<string, string> = {
   password: "Wrong password",
   locked: "Account locked",
+  browser_mismatch: "Single sign-on: finished in another browser",
   account_not_found: "Single sign-on: no account",
   domain_not_allowed: "Single sign-on: domain not allowed",
   provider_unavailable: "Single sign-on: provider unavailable",

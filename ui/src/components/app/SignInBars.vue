@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { SignIns } from "~/services/types";
+import { usePressOutside } from "~/composable/usePressOutside";
 import {
-  axisTop,
+  axisTops,
   recordsNote,
   standoutFailure,
   unrecordedBars,
@@ -29,16 +30,7 @@ const props = defineProps<{
   tall?: boolean;
 }>();
 
-const signedInTop = computed(() =>
-  axisTop(Math.max(0, ...props.bars.map((bar) => bar.signedIn))),
-);
-// Never under a tenth of the axis above, so a handful of failures on a
-// busy server doesn't look like a burst.
-const failedTop = computed(() =>
-  axisTop(
-    Math.max(signedInTop.value / 10, ...props.bars.map((bar) => bar.failed)),
-  ),
-);
+const tops = computed(() => axisTops(props.bars));
 
 const plots = computed(() => [
   {
@@ -46,8 +38,8 @@ const plots = computed(() => [
     label: "Signed in",
     fill: "bg-ink-muted",
     height: props.tall ? "h-33 sm:h-50" : "h-33",
-    top: signedInTop.value,
-    ticks: [signedInTop.value, signedInTop.value / 2, 0],
+    top: tops.value.signedIn,
+    ticks: [tops.value.signedIn, tops.value.signedIn / 2, 0],
     total: props.signedIn,
     previous: props.previous?.signedIn,
   },
@@ -56,8 +48,8 @@ const plots = computed(() => [
     label: "Failed",
     fill: "bg-crit",
     height: props.tall ? "h-11 sm:h-16" : "h-11",
-    top: failedTop.value,
-    ticks: [failedTop.value, 0],
+    top: tops.value.failed,
+    ticks: [tops.value.failed, 0],
     total: props.failed,
     previous: props.previous?.failed,
   },
@@ -90,10 +82,13 @@ function pickAt(event: PointerEvent): void {
 }
 
 // A finger lifting off also leaves, but the numbers should stay up until
-// the next tap elsewhere, which takes the focus away.
+// the next tap elsewhere.
 function leave(event: PointerEvent): void {
   if (event.pointerType === "mouse") picked.value = null;
 }
+
+const slider = ref<HTMLElement | null>(null);
+usePressOutside(slider, () => (picked.value = null));
 
 // Beside the bar, on the side with more room, and never out of the plot.
 const tooltipLeft = computed(() => {
@@ -203,6 +198,7 @@ const tooltipLeft = computed(() => {
       </div>
 
       <div
+        ref="slider"
         role="slider"
         tabindex="0"
         :aria-label="unit"
@@ -210,11 +206,12 @@ const tooltipLeft = computed(() => {
         :aria-valuemax="bars.length"
         :aria-valuenow="(picked ?? last) + 1"
         :aria-valuetext="pickedText"
-        class="relative col-start-2 row-start-2 row-end-5 mt-4 touch-pan-y outline-none"
+        class="relative col-start-2 row-start-2 row-end-5 mt-4 touch-pan-y"
         data-testid="chart-days"
         @pointermove="pickAt"
         @pointerdown="pickAt"
         @pointerleave="leave"
+        @pointercancel="picked = null"
         @focus="picked ??= last"
         @blur="picked = null"
         @keydown.right.prevent="pick((picked ?? last) + 1)"

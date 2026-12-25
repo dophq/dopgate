@@ -49,13 +49,21 @@ export function enoughTries(cells: HourCell[]): boolean {
 
 /**
  * How dark each count gets. The four shades run up to the count that 95%
- * of the busy hours stay within, and never up to the busiest hour itself,
- * so one attack at night doesn't turn every other hour pale. An hour over
- * twice that gets a fifth shade of its own.
+ * of the busy hours stay within. They stop below the busiest hour, and
+ * below a jump to over four times as much among the busiest quarter, so an
+ * attack of a few hours doesn't turn every other hour pale. An hour over
+ * twice that count gets a fifth shade of its own.
  */
 export function shader(counts: number[]): (count: number) => Shade {
   const busy = counts.filter((count) => count > 0).sort((a, b) => a - b);
-  const place = Math.min(Math.ceil(busy.length * 0.95) - 1, busy.length - 2);
+  const quarter = Math.max(1, Math.floor(busy.length * 0.75));
+  const jump = busy.findIndex(
+    (count, index) => index >= quarter && count > (busy[index - 1] ?? 0) * 4,
+  );
+  const place = Math.min(
+    Math.ceil(busy.length * 0.95) - 1,
+    (jump === -1 ? busy.length - 1 : jump) - 1,
+  );
   const usual = Math.max(4, busy[Math.max(place, 0)] ?? 0);
   return (count) => {
     if (count === 0) return 0;

@@ -2,6 +2,7 @@
 import { computed, ref, useId } from "vue";
 import PanelCard from "~/components/app/PanelCard.vue";
 import { DgSegment, DgSkeleton } from "~/components/ui";
+import { usePressOutside } from "~/composable/usePressOutside";
 import {
   busiest,
   enoughTries,
@@ -98,6 +99,9 @@ function leave(event: PointerEvent): void {
   if (event.pointerType === "mouse") picked.value = null;
 }
 
+const grid = ref<HTMLElement | null>(null);
+usePressOutside(grid, () => (picked.value = null));
+
 // Beside the square, on the side with more room, and inside the grid.
 const tooltipPlace = computed(() => {
   const cell = pickedCell.value;
@@ -168,7 +172,8 @@ const tooltipPlace = computed(() => {
           </div>
 
           <div
-            class="relative touch-pan-y outline-none"
+            ref="grid"
+            class="relative touch-pan-y"
             role="grid"
             tabindex="0"
             aria-label="Sign-ins by weekday and hour"
@@ -181,6 +186,7 @@ const tooltipPlace = computed(() => {
             @pointermove="pickAt"
             @pointerdown="pickAt"
             @pointerleave="leave"
+            @pointercancel="picked = null"
             @keydown.right.prevent="move(1, 0)"
             @keydown.left.prevent="move(-1, 0)"
             @keydown.down.prevent="move(0, 1)"
@@ -190,7 +196,8 @@ const tooltipPlace = computed(() => {
               v-for="(row, day) in rows"
               :key="row.name"
               role="row"
-              class="grid grid-cols-24 gap-x-0.5 pb-[3px] last-of-type:pb-0 sm:gap-x-[3px]">
+              class="grid grid-cols-24 gap-x-0.5 sm:gap-x-[3px]"
+              :class="day < 6 ? 'pb-[3px]' : ''">
               <span
                 v-for="(square, hour) in row.squares"
                 :id="`${id}-${day * 24 + hour}`"

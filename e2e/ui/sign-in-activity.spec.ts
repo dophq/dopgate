@@ -83,6 +83,13 @@ test(
       await expect(reasons).toContainText(/Wrong password\s*5\s*71%/);
       await expect(reasons).toContainText(/Account locked\s*2\s*29%/);
     });
+    await step("The grid is seven rows of 22px with 3px between them", async () => {
+      expect((await grid.boundingBox())!.height).toBe(7 * 22 + 6 * 3);
+      await grid.focus();
+      await expect(page.getByTestId("hours-tooltip")).toBeVisible();
+      expect((await grid.boundingBox())!.height).toBe(7 * 22 + 6 * 3);
+      await grid.blur();
+    });
     await step("The keyboard starts on the busiest hour and moves by hours and days", async () => {
       await grid.focus();
       const busiest = await square(page);

@@ -56,6 +56,8 @@ export const signInsQuery = defineQueryOptions(
       ...(await fetchSignIns(range, timeZone, signal)),
     }),
     staleTime: SIGN_INS_FRESH_FOR,
+    // Counting reads a large part of the audit log.
+    refetchOnWindowFocus: false,
   }),
 );
 
