@@ -538,17 +538,19 @@ Admin. How many users signed in and how many tries failed over a range, with `20
 
 | Query | Accepts | Default |
 | --- | --- | --- |
-| `range` | `7d` or `30d`, today included | `7d` |
+| `range` | `7d`, `30d`, `3m`, `6m`, or `12m`, today included | `7d` |
 | `tz` | A time zone name such as `Asia/Jakarta`. Days start at midnight there. | `UTC` |
 
 | Field | What it holds |
 | --- | --- |
-| `unit` | What one bar covers: `day` |
-| `bars` | One entry per day, oldest first, with `start` (a date), `signedIn`, and `failed`. Days without sign-ins have zeros. |
+| `unit` | What one bar covers: `day` for 7 and 30 days, `week` for 3 and 6 months (13 and 26 weeks), `month` for 12 months. Weeks start on Monday. |
+| `bars` | One entry per day, week, or month, oldest first, with `start` (a date), `signedIn`, and `failed`. The last one is still running. Bars without sign-ins have zeros. |
 | `signedIn`, `failed` | The totals of the range |
 | `previous` | `signedIn` and `failed` for the same length of time just before the range, up to the same time of day as now. Null when the audit log doesn't go back that far. |
 | `recordsFrom` | When the oldest audit record is from |
 | `methods` | Successful sign-ins by `method` (`password`, `otp`, or `sso`), most used first, with `count`. For `sso`, `provider` has the provider's `id`, `name`, and `preset`. It is null for providers that were removed, which are counted together. |
+| `reasons` | Failed tries by `reason`, most common first, with `count`: `password` (wrong password), `locked` (the account was locked), or the single sign-on error, such as `account_not_found` or `domain_not_allowed` |
+| `hours` | The range added up by hour of the week: `weekday` (1 is Monday), `hour` (0 to 23), `signedIn`, and `failed`. Hours in which nothing happened are left out. |
 
 Failed tries leave out people who cancelled at their provider or ran out of time there. Wrong emailed codes and emails with no account aren't in the audit log, so they aren't counted. Errors: `400 REQUEST_INVALID` for another `range`, `400 TIME_ZONE_INVALID`.
 
