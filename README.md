@@ -1,50 +1,213 @@
 <p align="center">
-  <img src="public/logo.svg" width="72" height="78" alt="Dopgate logo: a red D with a # knocked out of it">
+  <img src="./.github/assets/banner.png" alt="Dopgate by Dopbase. Modern auth for people and AI agents. Two tokens side by side: one for a person with an email, one for an agent with an owner and capabilities." width="100%" />
 </p>
 
 <h1 align="center">Dopgate</h1>
 
-<p align="center">Modern auth for people and AI agents. Dopgate by <a href="https://dopbase.com">Dopbase</a>.</p>
+<p align="center">
+  Modern auth for people and AI agents.<br/>Dopgate by <a href="https://dopbase.com">Dopbase</a>.
+</p>
 
-Dopgate is an auth server for one app. It signs users up and in, confirms their email with 6-digit codes, resets passwords, and gives AI agents accounts of their own. Every access token is an ES256 JWT that says whether a person or an agent is calling, and your backend verifies it offline against a public key set. Dopgate runs in your infrastructure as its own container next to your app, usually in the same Docker Compose stack, and keeps every table in a PostgreSQL schema (`dopgate` by default), so it can share your app's database.
+<p align="center">
+  <a href="https://github.com/dophq/dopgate/releases/latest"><img src="https://img.shields.io/github/v/release/dophq/dopgate?style=flat-square&label=release&color=FF4053" alt="Latest release" /></a>
+  <a href="https://github.com/dophq/dopgate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/dophq/dopgate/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status" /></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=dopbasehq_dopgate"><img src="https://img.shields.io/sonar/quality_gate/dopbasehq_dopgate?server=https%3A%2F%2Fsonarcloud.io&style=flat-square&label=quality%20gate" alt="SonarQube Cloud quality gate" /></a>
+  <a href="https://hub.docker.com/r/dopbase/dopgate"><img src="https://img.shields.io/docker/v/dopbase/dopgate?sort=semver&style=flat-square&label=docker&color=FF4053" alt="Docker image version" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/dophq/dopgate?style=flat-square&color=FF4053" alt="Apache 2.0 license" /></a>
+</p>
+
+Dopgate is an auth server for one app. It signs your users up and in, and gives
+AI agents accounts of their own. Every access token says whether a person or an
+agent is calling, and your backend checks it without calling Dopgate. It runs
+in your infrastructure, next to your app, and keeps its data in your PostgreSQL.
+
+<p align="center">
+  <img src="./.github/assets/console.png" alt="Dopgate admin console dashboard with user and agent totals, a list of what needs attention, and sign-ins per day" width="100%" />
+</p>
+
+<p align="center">
+  <sub>The admin console is built into the Dopgate binary. This one shows sample data.</sub>
+</p>
+
+## Contents
+
+- [What you get](#what-you-get)
+- [Quick start](#quick-start)
+- [Docker](#docker)
+- [How it works](#how-it-works)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Security](#security) and [License](#license)
 
 ## What you get
 
-- Accounts for AI agents. Each agent signs in with its own token and gets a JWT with `kind: agent`, its owner, and the capabilities the owner gave it. See [auth for AI agents](docs/ai-agents/index.md).
-- Sign-up and sign-in for people, by password or emailed 6-digit code, with sessions and refresh token rotation.
-- A hash-chained audit log, so an edited or deleted record shows up when you verify the chain.
-- Argon2id password hashes, tokens and codes stored only as hashes, rate limits, and account lockout.
-- An admin console built into the binary, for root and admins.
-- A small footprint, measured: 14 MiB of memory at rest, and 5,803 agent token trades a second on two Apple M3 Pro cores shared with PostgreSQL. See the [benchmarks](docs/reference/benchmarks.md).
+- Accounts for AI agents. Each one has its own token, an owner, and the
+  capabilities that owner gave it. See [auth for AI agents](docs/ai-agents/index.md).
+- Sign-up and sign-in by password or emailed 6-digit code, with email
+  verification, password reset, and sessions you can end.
+- [Single sign-on](docs/guide/single-sign-on.md) with Google, GitHub, Keycloak,
+  or any OpenID Connect provider, several at once.
+- An admin console for users, agents, settings, and email templates.
+- Argon2id password hashes, rate limits, account lockout, and a hash-chained
+  audit log that shows when a record was edited or deleted.
+- A small footprint: 14 MiB of memory at rest, and 5,803 agent token trades a
+  second on two Apple M3 Pro cores shared with PostgreSQL. See the
+  [benchmarks](docs/reference/benchmarks.md).
 
-Users can sign in with Google, GitHub, Keycloak or any OpenID Connect provider, several at once. See [single sign-on](docs/guide/single-sign-on.md). Multi-factor authentication is planned; its routes answer `501` for now. See [product status](docs/guide/product-status.md).
+Multi-factor authentication is planned, and its routes answer `501` until then.
+[Product status](docs/guide/product-status.md) lists what works today.
 
 ## Quick start
 
-You need Docker with the Compose plugin.
+You need Docker with Compose 2.24 or newer and a clone of this repository.
+
+The setup has a database password and a service key, which your backend uses to
+call the admin API. We recommend keeping both in [Dopbase](https://github.com/dophq/dopbase), our secrets manager. It stores
+each value encrypted and hands it to Docker Compose at startup, so no `.env`
+file with your passwords sits in the project for a commit or a coding agent to
+pick up.
+
+1. Install the Dopbase CLI. On macOS or Linux:
+
+   ```bash
+   curl -fsSL https://dopbase.com/install.sh | sh
+   ```
+
+   For Windows and npm, see the
+   [Dopbase quick start](https://docs.dopbase.com/guide/quick-start).
+
+2. Start a Dopbase server in a second terminal, and open the setup link it
+   prints to create your account:
+
+   ```bash
+   dopbase server start
+   ```
+
+   On Dopbase Cloud, run `dopbase connect <WORKSPACE_URL>` instead.
+
+3. Sign in and store the settings. `init` reads the names and defaults from
+   `.env.example`, and `--generate` makes a random value for you:
+
+   ```bash
+   dopbase login
+   dopbase init dopgate/development --from .env.example
+   dopbase secret set POSTGRES_PASSWORD --generate
+   dopbase secret set DOPGATE_SERVICE_KEY --generate
+   dopbase secret set DOPGATE_ROOT_EMAIL
+   ```
+
+   The last command asks for a value: type your email, which shows as `*`. `init` also writes a
+   `dopbase.json` that names your server and environment. It holds no secrets.
+
+4. Start PostgreSQL and Dopgate, then read the log:
+
+   ```bash
+   dopbase run -- docker compose up -d
+   dopbase run -- docker compose logs dopgate
+   ```
+
+5. The log shows the root password once. Open http://localhost:8850, sign in
+   with your email and that password, and change it on the Account page.
+
+Put `dopbase run --` in front of every `docker compose` command here, `down`
+included, because Compose reads the variables each time. The running containers
+hold the values as environment variables, so anyone who can use Docker on that
+machine can still read them.
+
+<details>
+<summary>Set up with a <code>.env</code> file instead</summary>
+
+Copy the template, then set `POSTGRES_PASSWORD` and `DOPGATE_ROOT_EMAIL` in it:
 
 ```bash
-cp .env.example .env   # set POSTGRES_PASSWORD and DOPGATE_ROOT_EMAIL at least
+cp .env.example .env
+```
+
+```bash
 docker compose up -d
 docker compose logs dopgate
 ```
 
-The log shows the root password, once. Open http://localhost:8850, sign in with your root email and that password, and change the password on the Account page. The API is at http://localhost:8850/api/v1. Set `DOPGATE_DOCS=true` in `.env` to browse it in Swagger UI at http://localhost:8850/api/docs.
+Git ignores `.env`, but the values in it are plain text. Keep the file off
+shared machines and out of backups.
 
-Compose builds the image from this checkout. To skip the build, pull a release from Docker Hub as [`dopbase/dopgate`](https://hub.docker.com/r/dopbase/dopgate); the [Docker image page](docs/self-hosting/docker.md) has the tags and a `docker run` example.
+</details>
 
-Without SMTP settings, Dopgate writes every email, codes included, to its log. The [quick start guide](docs/guide/quick-start.md) goes further, and [running with your app's stack](docs/self-hosting/with-your-app.md) shows how to add Dopgate to your own Compose file.
+Until you add an SMTP server, Dopgate writes every email to its log, codes
+included. Next, [add Dopgate to your app](docs/guide/add-to-your-app.md).
 
-## Local development
+## Docker
+
+Compose builds the image from your clone. To skip the build, use a release from
+[Docker Hub](https://hub.docker.com/r/dopbase/dopgate) with a PostgreSQL you
+already run:
+
+```bash
+docker run -d --name dopgate -p 8850:8850 \
+  -e DOPGATE_DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/DATABASE \
+  -e DOPGATE_PUBLIC_URL=http://localhost:8850 \
+  -e DOPGATE_ROOT_EMAIL=you@example.com \
+  dopbase/dopgate:latest
+
+docker logs dopgate
+```
+
+Pin a version tag in production. The [Docker image page](docs/self-hosting/docker.md)
+covers tags and one-off commands, and [running with your app's stack](docs/self-hosting/with-your-app.md)
+shows how to add Dopgate to your own Compose file.
+
+## How it works
+
+1. A person signs in with a password, a code, or single sign-on. An agent trades
+   its own token.
+2. Dopgate answers with a signed access token (an ES256 JWT) that lasts 15
+   minutes by default.
+3. Your backend checks the signature against Dopgate's public keys and reads
+   `kind`: `human` for a person, `agent` for an agent.
+
+An agent's token carries its owner and capabilities:
+
+```json
+{
+  "sub": "agt_01JC8Z...",
+  "kind": "agent",
+  "owner": "usr_01JC8Y...",
+  "capabilities": { "repo": "dopgate", "can_merge": false }
+}
+```
+
+[Check an agent in your backend](docs/ai-agents/verify-in-your-backend.md) has
+the code, and [token claims](docs/reference/token-claims.md) explains every
+field.
+
+## Documentation
+
+| Page | Read it to |
+| --- | --- |
+| [Introduction](docs/guide/index.md) | Learn what Dopgate does and where it fits |
+| [Quick start guide](docs/guide/quick-start.md) | Go from a clone to your first API call |
+| [Add Dopgate to your app](docs/guide/add-to-your-app.md) | Connect your frontend and backend |
+| [Environment variables](docs/reference/environment-variables.md) | Look up every setting and its default |
+| [REST API](docs/reference/api.md) | Look up an endpoint |
+| [Upgrading](docs/self-hosting/upgrading.md) | Move to a new version |
+
+To browse the API in Swagger UI, set `DOPGATE_DOCS` to `true`, restart, and open
+http://localhost:8850/api/docs. Every release is described in the
+[changelog](CHANGELOG.md).
+
+## Development
 
 You need Rust 1.89 or newer, [Bun](https://bun.sh), and Docker for PostgreSQL.
 
 ```bash
 bun install
 bun install --cwd ui
-bun run dev:db   # PostgreSQL 18 in a container named dopgate-dev-pg, on port 55433
-bun run dev      # API, console, and docs together; Ctrl-C stops all three
+bun run dev:db
+bun run dev
 ```
+
+`dev:db` starts PostgreSQL 18 in a container on port 55433. `dev` starts the API,
+the console, and the docs together, and Ctrl-C stops all three:
 
 | What | Where |
 | --- | --- |
@@ -53,30 +216,37 @@ bun run dev      # API, console, and docs together; Ctrl-C stops all three
 | Admin console (Vite) | http://localhost:9000 |
 | Docs (VitePress) | http://localhost:9001 |
 
-`bun run dev` points the API at the `dev:db` database, allows the console's origin, turns on the Swagger UI, and sets `DOPGATE_ROOT_EMAIL=admin@example.com`, so the first start prints a root password in the terminal. Emails go to the same terminal.
+You don't need any secrets for this. `bun run dev` connects to the `dev:db`
+database and creates root as `admin@example.com`. The root password and every
+email show up in the same terminal.
 
-To run the tests, start their database first. It is a separate container, `dopgate-test-pg`, on port 55432:
+### Tests
+
+The tests use their own PostgreSQL container, on port 55432:
 
 ```bash
 bun run test:db
 bun run test
 ```
 
-Both containers have no password. They trust every connection and publish their port on 127.0.0.1 only, so nothing outside your machine can reach them. A container made by an older `dev:db` or `test:db` still asks for its old password. Remove it with `docker rm -f dopgate-dev-pg dopgate-test-pg` and run the command again.
-
-The end-to-end suites run the release binary through its CLI, its API, and the console in Chromium. They use the same test database:
+The end-to-end suites run the release binary through its CLI, its API, and the
+console in Chromium. Install the browsers once:
 
 ```bash
 bun install --cwd e2e
-bun run --cwd e2e install:browsers   # once
+bun run --cwd e2e install:browsers
 bun run test:e2e
 ```
 
-[`e2e/README.md`](e2e/README.md) covers running one suite, the report, and writing a spec.
+[`e2e/README.md`](e2e/README.md) covers running one suite, the report, and
+writing a spec.
 
-If you ran a 0.1.0 preview, delete the old `.dev-data` folder. It held SQLite files that nothing reads anymore.
+Both database containers have no password and listen on 127.0.0.1 only. If one
+from an older checkout still asks for a password, remove it with
+`docker rm -f dopgate-dev-pg dopgate-test-pg` and start it again.
 
-## Scripts
+<details>
+<summary>All scripts</summary>
 
 | Script | Does |
 | --- | --- |
@@ -109,7 +279,10 @@ If you ran a 0.1.0 preview, delete the old `.dev-data` folder. It held SQLite fi
 | `bun run clean` | Remove build output of the backend, the console, and the docs |
 | `bun run docker:build` | Build the Docker image as `dopgate` |
 
-## Repository layout
+</details>
+
+<details>
+<summary>Repository layout</summary>
 
 | Path | What it holds |
 | --- | --- |
@@ -119,12 +292,18 @@ If you ran a 0.1.0 preview, delete the old `.dev-data` folder. It held SQLite fi
 | `docs/` | The VitePress documentation site |
 | `scripts/` | `dev.ts`, which starts the API, console, and docs together, `clean-test.ts`, `bench.ts` behind `bun run bench`, and the release scripts |
 | `public/` | The logo and favicon the docs use |
-| `Dockerfile`, `docker-compose.yml`, `.env.example` | The image and the smallest PostgreSQL plus Dopgate stack |
+| `Dockerfile`, `compose.yml`, `.env.example` | The image and the smallest PostgreSQL plus Dopgate stack |
 
-## Documentation
+</details>
 
-Run `bun run dev:docs` and open http://localhost:9001, or read the Markdown in `docs/`. Good places to start: [introduction](docs/guide/index.md), [auth for AI agents](docs/ai-agents/index.md), [add Dopgate to your app](docs/guide/add-to-your-app.md), [environment variables](docs/reference/environment-variables.md), and the [REST API](docs/reference/api.md).
+## Security
+
+Please don't report a vulnerability in a public issue. Use
+[private vulnerability reporting](https://github.com/dophq/dopgate/security/advisories/new)
+on GitHub, and leave out live credentials and user data. The
+[security page](docs/reference/security.md) describes what Dopgate stores and
+how it protects it.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Dopgate is licensed under the [Apache License 2.0](LICENSE).
