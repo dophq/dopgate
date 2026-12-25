@@ -433,7 +433,14 @@ pub async fn callback(
     // changes: a real sign-in in progress keeps its flow.
     return match repository::find_flow_by_state(pool, &state_hash).await? {
       Some(flow) => {
-        record_failure(state, &flow, &Failure::new("expired")).await;
+        // The log tells a blocked cookie or another browser apart from a
+        // reload, which isn't a failed sign-in. The app gets one answer.
+        let reason = if repository::is_waiting(pool, &flow.id).await? {
+          "browser_mismatch"
+        } else {
+          "expired"
+        };
+        record_failure(state, &flow, &Failure::new(reason)).await;
         Ok(failure_landing(state, &flow, "expired"))
       }
       None => Err(flow_expired()),
