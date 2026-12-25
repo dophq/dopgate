@@ -4,6 +4,8 @@ import type {
   AdminUser,
   ConsoleTokens,
   Session,
+  SsoPreset,
+  SsoProvider,
 } from "~/services/types";
 import { useAuthStore } from "~/stores/auth.store";
 
@@ -77,6 +79,7 @@ export function sessionFixture(overrides: Partial<Session> = {}): Session {
   return {
     id: "ses_1",
     method: "password",
+    provider: null,
     ipAddress: "203.0.113.7",
     userAgent:
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
@@ -86,6 +89,59 @@ export function sessionFixture(overrides: Partial<Session> = {}): Session {
     ...overrides,
   };
 }
+
+/** A tested provider that is on, made from the Keycloak preset. */
+export function ssoProviderFixture(
+  overrides: Partial<SsoProvider> = {},
+): SsoProvider {
+  return {
+    id: "sso_acme",
+    preset: "keycloak",
+    protocol: "oidc",
+    displayName: "Acme SSO",
+    issuer: "https://id.acme.com/realms/main",
+    clientId: "dopgate",
+    enabled: true,
+    allowSignup: true,
+    allowedDomains: ["acme.com"],
+    testedAt: "2026-12-02T10:00:00Z",
+    testedEmail: "ana@acme.com",
+    secretReadable: true,
+    linkedAccounts: 38,
+    createdAt: "2026-12-01T10:00:00Z",
+    updatedAt: "2026-12-02T10:00:00Z",
+    ...overrides,
+  };
+}
+
+export const CALLBACK_URL = "https://auth.example.com/api/v1/auth/sso/callback";
+
+export const ssoPresets: SsoPreset[] = [
+  {
+    id: "google",
+    label: "Google",
+    buttonLabel: "Google",
+    issuer: "https://accounts.google.com",
+    hint: "Create a web client.",
+    protocol: "oidc",
+  },
+  {
+    id: "github",
+    label: "GitHub",
+    buttonLabel: "GitHub",
+    issuer: "https://github.com",
+    hint: "Create an OAuth app.",
+    protocol: "github",
+  },
+  {
+    id: "keycloak",
+    label: "Keycloak",
+    buttonLabel: "Keycloak",
+    issuer: "https://id.example.com/realms/<realm>",
+    hint: "Create a client.",
+    protocol: "oidc",
+  },
+];
 
 export function apiError(
   status: number,

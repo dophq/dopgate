@@ -6,6 +6,7 @@ import FactList from "~/components/app/FactList.vue";
 import SaveFooter from "~/components/app/SaveFooter.vue";
 import SectionCard from "~/components/app/SectionCard.vue";
 import SettingRow from "~/components/app/SettingRow.vue";
+import SsoProviderLogo from "~/components/app/SsoProviderLogo.vue";
 import {
   DgAlert,
   DgAvatar,
@@ -31,6 +32,7 @@ import {
 } from "~/assets/icons";
 import {
   describeUserAgent,
+  formatDate,
   formatDateTime,
   formatRelativeTime,
   formatSignInMethod,
@@ -45,6 +47,16 @@ const {
   endingSession,
   sessionError,
   signOutSession,
+  identities,
+  identitiesError,
+  isOff,
+  toDisconnect,
+  disconnecting,
+  disconnectError,
+  disconnectWarning,
+  askDisconnect,
+  cancelDisconnect,
+  disconnect,
   facts,
   tokens,
   tokensError,
@@ -254,6 +266,56 @@ const active = computed(() => user.value?.status === "active");
             </SectionCard>
 
             <SectionCard
+              title="Connected providers"
+              description="Accounts at sign-in providers linked to this user.">
+              <div class="border-t border-line-soft">
+                <DgAlert v-if="identitiesError" class="mt-3">{{
+                  identitiesError
+                }}</DgAlert>
+                <DgSkeleton v-else-if="!identities" class="mt-3 h-10 w-full" />
+                <p
+                  v-else-if="identities.length === 0"
+                  class="pt-4 text-sm text-ink-muted">
+                  No connected providers.
+                </p>
+                <ul v-else class="divide-y divide-line-soft">
+                  <li
+                    v-for="identity in identities"
+                    :key="identity.id"
+                    class="flex items-center gap-3.5 py-3 text-sm"
+                    data-testid="user-identity">
+                    <SsoProviderLogo :preset="identity.provider.preset" />
+                    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span class="flex flex-wrap items-center gap-x-2">
+                        <span class="font-medium text-ink-strong">
+                          {{ identity.provider.displayName }}
+                        </span>
+                        <span class="text-ink-muted [overflow-wrap:anywhere]">
+                          {{ identity.email }}
+                        </span>
+                        <DgBadge v-if="isOff(identity)">Off</DgBadge>
+                      </span>
+                      <span class="text-ink-muted">
+                        Linked {{ formatDate(identity.linkedAt) }}
+                        <template v-if="identity.lastSignInAt">
+                          · last sign-in
+                          {{ formatRelativeTime(identity.lastSignInAt) }}
+                        </template>
+                      </span>
+                    </div>
+                    <DgButton
+                      size="sm"
+                      variant="ghost"
+                      :aria-label="`Disconnect ${identity.provider.displayName}`"
+                      @click="askDisconnect(identity)">
+                      Disconnect
+                    </DgButton>
+                  </li>
+                </ul>
+              </div>
+            </SectionCard>
+
+            <SectionCard
               title="Sessions"
               description="Where this user is signed in.">
               <template
@@ -294,7 +356,9 @@ const active = computed(() => user.value?.status === "active");
                         {{ describeUserAgent(session.userAgent) }}
                       </span>
                       <span class="text-ink-muted">
-                        {{ formatSignInMethod(session.method) }}
+                        {{
+                          session.provider ?? formatSignInMethod(session.method)
+                        }}
                         <template v-if="session.ipAddress">
                           ·
                           <span class="font-mono">{{ session.ipAddress }}</span>
@@ -449,6 +513,16 @@ const active = computed(() => user.value?.status === "active");
         </div>
       </template>
     </div>
+
+    <DgConfirmDialog
+      :open="toDisconnect !== null"
+      :title="`Disconnect ${toDisconnect?.provider.displayName ?? ''}?`"
+      :description="disconnectWarning"
+      confirm-label="Disconnect"
+      :loading="disconnecting"
+      :error="disconnectError"
+      @confirm="disconnect"
+      @close="cancelDisconnect" />
 
     <DgConfirmDialog
       :open="tokenToRevoke !== null"

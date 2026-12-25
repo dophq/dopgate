@@ -43,9 +43,9 @@ test(
     });
     await step("The Key set card gives the address of the published keys", async () => {
       const address = new URL("/.well-known/jwks.json", page.url()).href;
-      await expect(page.getByTestId("jwks-url")).toHaveText(address);
+      await expect(page.getByRole("group", { name: "Key set address" })).toHaveText(address);
       await expect(
-        page.getByRole("region", { name: "Key set" }).getByRole("button", { name: "Copy" }),
+        page.getByRole("region", { name: "Key set" }).getByRole("button", { name: "Copy key set address" }),
       ).toBeVisible();
     });
     await step("Root sees the Rotate button", async () => {

@@ -134,6 +134,7 @@ pub async fn create(
       email: &email,
       password_hash: password_hash.as_deref(),
       display_name: display_name.as_deref(),
+      avatar_url: None,
       email_verified: request.email_verified,
       public_metadata: &public_metadata,
       private_metadata: &private_metadata,
@@ -270,7 +271,7 @@ pub async fn send_password_reset(
       email: &target.email,
       account_id: Some(&target.id),
       display_name: target.display_name.as_deref(),
-      current_email: None,
+      moving: None,
     },
   )
   .await?;

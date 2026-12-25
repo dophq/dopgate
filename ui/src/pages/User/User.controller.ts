@@ -1,9 +1,10 @@
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@pinia/colada";
-import { errorMessage } from "~/services/api";
+import { errorMessage, hasCode } from "~/services/api";
 import {
   deleteUser,
+  deleteUserIdentity,
   disableUser,
   enableUser,
   revokeUserSession,
@@ -12,15 +13,18 @@ import {
   sendPasswordReset,
   updateUser,
 } from "~/services/admin.api";
-import type { AdminUser, PersonalToken } from "~/services/types";
+import type { AdminUser, PersonalToken, SsoIdentity } from "~/services/types";
 import {
+  ssoProvidersQuery,
   userAgentsQuery,
+  userIdentitiesQuery,
   userQuery,
   userSessionsQuery,
   userTokensQuery,
 } from "~/queries/admin";
 import { useInvalidate } from "~/queries/invalidate";
 import { formatDateTime } from "~/utils/format";
+import { outsideDomains } from "~/utils/sso";
 import {
   PUBLIC_METADATA_MAX_BYTES,
   formatJson,
@@ -52,12 +56,17 @@ export function useUserController() {
   const id = computed(() => String(route.params.id ?? ""));
   const userRead = useQuery(() => userQuery(id.value));
   const sessionsRead = useQuery(() => userSessionsQuery(id.value));
+  const identitiesRead = useQuery(() => userIdentitiesQuery(id.value));
+  const providersRead = useQuery(ssoProvidersQuery);
   const tokensRead = useQuery(() => userTokensQuery(id.value));
   const agentsRead = useQuery(() => userAgentsQuery(id.value));
 
   const user = computed<AdminUser | null>(() => userRead.data.value ?? null);
+  // A failed refresh keeps the page and its drafts, unless the user is gone.
   const loadError = computed(() =>
-    userRead.error.value && !userRead.isLoading.value
+    userRead.error.value &&
+    !userRead.isLoading.value &&
+    (!user.value || hasCode(userRead.error.value, "NOT_FOUND"))
       ? errorMessage(userRead.error.value, "Couldn't load this user.")
       : null,
   );
@@ -89,6 +98,112 @@ export function useUserController() {
     }
   }
 
+  const identities = computed(() => identitiesRead.data.value ?? null);
+  const identitiesError = computed(() =>
+    identitiesRead.error.value
+      ? errorMessage(
+          identitiesRead.error.value,
+          "Couldn't load connected providers.",
+        )
+      : null,
+  );
+
+  /** The provider as an admin set it up, or undefined until that loads. */
+  const setUp = (identity: SsoIdentity) =>
+    providersRead.data.value?.providers.find(
+      (item) => item.id === identity.provider.id,
+    );
+  /** Turned-off providers keep their links but refuse sign-ins. */
+  const isOff = (identity: SsoIdentity) => setUp(identity)?.enabled === false;
+
+  /** What signing in with the account's own email does after the link goes. */
+  function relinks(identity: SsoIdentity, email: string): string {
+    const name = identity.provider.displayName;
+    const provider = setUp(identity);
+    if (provider && outsideDomains(email, provider.allowedDomains))
+      return `${email} isn't on an allowed domain for ${name}, so signing in there won't link it again.`;
+    const signingIn = `signing in with it as ${email} links it again.`;
+    if (!provider) return `If ${name} is on, ${signingIn}`;
+    return provider.enabled
+      ? `Signing in with ${name} as ${email} links it again.`
+      : `Once ${name} is on again, ${signingIn}`;
+  }
+
+  // Disconnecting asks first: a link made from the user's own account page
+  // can have another email, and signing in there then doesn't find this
+  // account again.
+  const toDisconnect = ref<SsoIdentity | null>(null);
+  const disconnecting = ref(false);
+  const disconnectError = ref<string | null>(null);
+
+  const disconnectWarning = computed(() => {
+    const identity = toDisconnect.value;
+    if (!identity || !user.value) return "";
+    const name = identity.provider.displayName;
+    const own = user.value.email;
+    let after = `This link has no email, so signing in with ${name} may not open this account again.`;
+    if (identity.email?.toLowerCase() === own.toLowerCase())
+      after = relinks(identity, identity.email);
+    else if (identity.email)
+      after = `${name} has this person as ${identity.email}, not ${own}. Signing in there won't open this account again, and can make a new one.`;
+    return `${after} Open sessions stay signed in.`;
+  });
+
+  function askDisconnect(identity: SsoIdentity): void {
+    disconnectError.value = null;
+    toDisconnect.value = identity;
+  }
+
+  function cancelDisconnect(): void {
+    if (!disconnecting.value) toDisconnect.value = null;
+  }
+
+  async function disconnect(): Promise<void> {
+    const identity = toDisconnect.value;
+    if (!identity || disconnecting.value) return;
+    disconnecting.value = true;
+    disconnectError.value = null;
+    try {
+      await deleteUserIdentity(id.value, identity.id);
+    } catch (cause) {
+      // The user or another admin was faster, and the link is gone.
+      if (!hasCode(cause, "SSO_IDENTITY_NOT_FOUND")) {
+        disconnectError.value = errorMessage(
+          cause,
+          `Couldn't disconnect ${identity.provider.displayName}.`,
+        );
+        disconnecting.value = false;
+        return;
+      }
+    }
+    await invalidate.userIdentitiesChanged(id.value);
+    toDisconnect.value = null;
+    disconnecting.value = false;
+  }
+
+  /** "Password, email code, or Google", once every way is known. */
+  function signInWays(hasPassword: boolean): string {
+    const own = hasPassword ? ["Password", "email code"] : ["Email code"];
+    const linked = identities.value;
+    // A link counts only while its provider is on, so it takes both reads.
+    const waitsFor = !linked
+      ? identitiesRead
+      : linked.length > 0 && !providersRead.data.value
+        ? providersRead
+        : null;
+    if (!linked || waitsFor)
+      return waitsFor?.error.value
+        ? `${own.join(", ")} (couldn't load providers)`
+        : "Loading…";
+    const names = linked
+      .filter((item) => !isOff(item))
+      .map((item) => item.provider.displayName);
+    return new Intl.ListFormat("en", { type: "disjunction" }).format([
+      ...own,
+      ...names,
+    ]);
+  }
+
   const facts = computed<UserFact[]>(() => {
     const shown = user.value;
     if (!shown) return [];
@@ -96,10 +211,7 @@ export function useUserController() {
       { label: "User ID", value: shown.id, mono: true, copy: true },
       { label: "Created", value: formatDateTime(shown.createdAt) },
       { label: "Last sign-in", value: formatDateTime(shown.lastSignInAt) },
-      {
-        label: "Signs in with",
-        value: shown.hasPassword ? "Password or email code" : "Email code",
-      },
+      { label: "Signs in with", value: signInWays(shown.hasPassword) },
     ];
   });
 
@@ -137,9 +249,11 @@ export function useUserController() {
     revokeError.value = null;
     try {
       await revokeUserToken(id.value, token.id);
+      // The list first, so the dialog doesn't give focus back to a button
+      // that is about to go.
+      await invalidate.userTokensChanged(id.value);
       tokenToRevoke.value = null;
       notice.value = `Revoked the personal token “${token.name}”.`;
-      await invalidate.userTokensChanged(id.value);
     } catch (cause) {
       revokeError.value = errorMessage(cause, "Couldn't revoke the token.");
     } finally {
@@ -331,6 +445,10 @@ export function useUserController() {
     if (!busy.value) confirming.value = null;
   }
 
+  // An admin who opens another page during a delete stays there.
+  let left = false;
+  onBeforeUnmount(() => (left = true));
+
   async function confirm(): Promise<void> {
     const kind = confirming.value;
     if (!kind || busy.value) return;
@@ -351,7 +469,7 @@ export function useUserController() {
         await deleteUser(id.value);
         confirming.value = null;
         void invalidate.usersChanged();
-        await router.push({ name: "users" });
+        if (!left) await router.push({ name: "users" });
         return;
       }
       confirming.value = null;
@@ -366,6 +484,8 @@ export function useUserController() {
     await Promise.all([
       userRead.refetch(),
       sessionsRead.refetch(),
+      identitiesRead.refetch(),
+      providersRead.refetch(),
       tokensRead.refetch(),
       agentsRead.refetch(),
     ]);
@@ -380,6 +500,16 @@ export function useUserController() {
     endingSession,
     sessionError,
     signOutSession,
+    identities,
+    identitiesError,
+    isOff,
+    toDisconnect,
+    disconnecting,
+    disconnectError,
+    disconnectWarning,
+    askDisconnect,
+    cancelDisconnect,
+    disconnect,
     facts,
     tokens,
     tokensError,

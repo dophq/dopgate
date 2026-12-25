@@ -69,10 +69,10 @@ where `login_code.json` holds:
 | Call | What it does |
 | --- | --- |
 | `POST /api/v1/admin/email-templates/{name}/preview` | Render a draft with sample values. Nothing is saved or sent. |
-| `POST /api/v1/admin/email-templates/{name}/test` | Render a draft with sample values and send it to the signed-in admin's email. |
+| `POST /api/v1/admin/email-templates/{name}/test` | Render a draft with sample values and send it to the test email address in settings, or to root when none is saved. |
 | `DELETE /api/v1/admin/email-templates/{name}` | Remove the override and go back to the built-in version. |
 
-Preview and test take the same body as `PUT`. The sample values are the app name, the admin's email (`person@example.com` for the service key), `Alex`, the code `482913`, the current code lifetime, and `new.address@example.com`. The service key can't send a test, because it has no email of its own (`400 EMAIL_INVALID`). A test the SMTP server refuses answers `502 SMTP_SEND_FAILED`. An unknown template name answers `404 NOT_FOUND`.
+Preview and test take the same body as `PUT`. The sample values are the app name, an email address, `Alex`, the code `482913`, the current code lifetime, and `new.address@example.com`. The email address is the one the test goes to. A preview shows the admin's own, or `person@example.com` for the service key. A test the SMTP server refuses answers `502 SMTP_SEND_FAILED`. An unknown template name answers `404 NOT_FOUND`.
 
 Saving and resetting are recorded in the audit log as `email_template.updated` and `email_template.reset`.
 

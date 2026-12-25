@@ -388,10 +388,14 @@ async function bootOnce(
     cliEnv: instanceEnv,
     log: readLog,
     setupToken: async () => {
-      const token = (await readLog()).match(/^(setup_\S+)$/m)?.[1];
-      if (!token)
-        throw new Error("The server log has no setup token; was root created?");
-      return token;
+      // The server prints the token before it answers health, but the log
+      // file is written in the background and can be a moment behind.
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const token = (await readLog()).match(/^(setup_\S+)$/m)?.[1];
+        if (token) return token;
+        await new Promise((done) => setTimeout(done, 100));
+      }
+      throw new Error("The server log has no setup token; was root created?");
     },
     halt: stopChild,
     stop: async () => {

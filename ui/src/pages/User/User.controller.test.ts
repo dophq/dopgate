@@ -1,14 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as adminApi from "~/services/admin.api";
-import type { AdminUser } from "~/services/types";
-import { mountController, settle } from "~/tests/mount-controller";
+import type {
+  AdminUser,
+  SsoIdentity,
+  SsoProvider,
+  SsoProviderList,
+} from "~/services/types";
+import { deferred, mountController, settle } from "~/tests/mount-controller";
 import {
   admin,
   apiError,
+  CALLBACK_URL,
   maya,
   root,
   sessionFixture,
   signInAs,
+  ssoProviderFixture,
   userFixture,
 } from "~/tests/fixtures";
 import { useUserController } from "./User.controller";
@@ -23,6 +30,35 @@ vi.mock("vue-router", () => ({
 }));
 vi.mock("~/services/admin.api");
 
+const google: SsoIdentity = {
+  id: "idn_google",
+  provider: { id: "sso_google", displayName: "Google", preset: "google" },
+  email: "maya@gmail.com",
+  linkedAt: "2026-11-02T10:00:00Z",
+  lastSignInAt: null,
+};
+const github: SsoIdentity = {
+  ...google,
+  id: "idn_github",
+  provider: { id: "sso_github", displayName: "GitHub", preset: "github" },
+};
+
+/** What the server has set up: Google and GitHub, on unless told. */
+function providersAre(off: string[] = []) {
+  vi.mocked(adminApi.fetchSsoProviders).mockResolvedValue({
+    callbackUrl: CALLBACK_URL,
+    canStoreSecrets: true,
+    publicUrlSecure: true,
+    providers: ["sso_google", "sso_github"].map((id) =>
+      ssoProviderFixture({
+        id,
+        enabled: !off.includes(id),
+        allowedDomains: [],
+      }),
+    ),
+  });
+}
+
 let shown: AdminUser;
 
 beforeEach(() => {
@@ -31,20 +67,26 @@ beforeEach(() => {
   route.params = { id: maya.id };
   vi.mocked(adminApi.fetchUser).mockImplementation(async () => shown);
   vi.mocked(adminApi.fetchUserSessions).mockResolvedValue([sessionFixture()]);
+  vi.mocked(adminApi.fetchUserIdentities).mockResolvedValue([google, github]);
+  vi.mocked(adminApi.deleteUserIdentity).mockResolvedValue(null);
+  providersAre();
   vi.mocked(adminApi.listAuditEvents).mockResolvedValue({
     items: [],
     nextCursor: null,
   });
 });
 
-async function mountAs(viewer = root, target: AdminUser = maya) {
+async function mountPage(viewer = root, target: AdminUser = maya) {
   shown = target;
   route.params = { id: target.id };
   signInAs(viewer);
-  const { controller } = mountController(useUserController);
+  const mounted = mountController(useUserController);
   await settle();
-  return controller;
+  return mounted;
 }
+
+const mountAs = async (...args: Parameters<typeof mountPage>) =>
+  (await mountPage(...args)).controller;
 
 describe("useUserController", () => {
   it("loads the user, sessions and metadata drafts", async () => {
@@ -77,7 +119,53 @@ describe("useUserController", () => {
       copy: true,
     });
     expect(c.facts.value[2]?.value).toBe("Never");
-    expect(c.facts.value[3]?.value).toBe("Email code");
+    expect(c.facts.value[3]?.value).toBe("Email code, Google, or GitHub");
+  });
+
+  it("leaves a turned-off provider out of the ways to sign in", async () => {
+    providersAre(["sso_google"]);
+    const c = await mountAs(root, userFixture({ hasPassword: false }));
+    expect(c.facts.value[3]?.value).toBe("Email code or GitHub");
+    expect(c.isOff(google)).toBe(true);
+    expect(c.isOff(github)).toBe(false);
+  });
+
+  it("doesn't pass off the known ways as all of them", async () => {
+    vi.mocked(adminApi.fetchUserIdentities).mockRejectedValue(
+      apiError(500, "INTERNAL_ERROR", "Internal error."),
+    );
+    const c = await mountAs(root, userFixture({ hasPassword: false }));
+    expect(c.identitiesError.value).toBe("Couldn't load connected providers.");
+    expect(c.facts.value[3]?.value).toBe(
+      "Email code (couldn't load providers)",
+    );
+  });
+
+  it("doesn't list a provider that may be off", async () => {
+    vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(
+      apiError(500, "INTERNAL_ERROR", "Internal error."),
+    );
+    const c = await mountAs(root, userFixture({ hasPassword: false }));
+    expect(c.facts.value[3]?.value).toBe(
+      "Email code (couldn't load providers)",
+    );
+  });
+
+  it("waits for the links and the providers before it lists the ways", async () => {
+    const links = deferred<SsoIdentity[]>();
+    const providers = deferred<SsoProviderList>();
+    const all = await adminApi.fetchSsoProviders();
+    vi.mocked(adminApi.fetchUserIdentities).mockReturnValue(links.promise);
+    vi.mocked(adminApi.fetchSsoProviders).mockReturnValue(providers.promise);
+    const c = await mountAs(root, userFixture({ hasPassword: false }));
+    const ways = () => c.facts.value[3]?.value;
+    expect(ways()).toBe("Loading…");
+    links.resolve([google]);
+    await settle();
+    expect(ways()).toBe("Loading…");
+    providers.resolve(all);
+    await settle();
+    expect(ways()).toBe("Email code or Google");
   });
 
   it("lets every admin manage every user", async () => {
@@ -272,6 +360,36 @@ describe("useUserController", () => {
     expect(push).toHaveBeenCalledWith({ name: "users" });
   });
 
+  it("leaves an admin alone who left before the delete was done", async () => {
+    const { promise, resolve } = deferred<null>();
+    vi.mocked(adminApi.deleteUser).mockReturnValue(promise);
+    const { controller, unmount } = await mountPage();
+    controller.ask("delete");
+    const deleting = controller.confirm();
+    unmount();
+    resolve(null);
+    await deleting;
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps the page and its drafts when reading the user again fails", async () => {
+    const c = await mountAs();
+    c.displayName.value = "Maya P";
+    vi.mocked(adminApi.fetchUser).mockRejectedValue(new TypeError());
+    await c.reload();
+    expect(c.loadError.value).toBeNull();
+    expect(c.displayName.value).toBe("Maya P");
+  });
+
+  it("says so when the user was deleted meanwhile", async () => {
+    const c = await mountAs();
+    vi.mocked(adminApi.fetchUser).mockRejectedValue(
+      apiError(404, "NOT_FOUND", "No user has this ID."),
+    );
+    await c.reload();
+    expect(c.loadError.value).toBe("No user has this ID.");
+  });
+
   it("keeps the dialog open with the server's reason when it refuses", async () => {
     vi.mocked(adminApi.deleteUser).mockRejectedValue(
       apiError(403, "ROOT_PROTECTED", "Root can't be deleted."),
@@ -281,5 +399,93 @@ describe("useUserController", () => {
     await c.confirm();
     expect(c.confirming.value).toBe("delete");
     expect(c.confirmError.value).toBe("Root can't be deleted.");
+  });
+
+  it("asks before it disconnects one provider and keeps the other", async () => {
+    const c = await mountAs();
+    c.askDisconnect(google);
+    expect(adminApi.deleteUserIdentity).not.toHaveBeenCalled();
+    vi.mocked(adminApi.fetchUserIdentities).mockResolvedValue([github]);
+    await c.disconnect();
+    expect(adminApi.deleteUserIdentity).toHaveBeenCalledWith(
+      maya.id,
+      "idn_google",
+    );
+    expect(c.identities.value).toEqual([github]);
+    expect(c.toDisconnect.value).toBeNull();
+  });
+
+  it.each([
+    ["Maya@example.com", "Signing in with Google as Maya@example.com links it"],
+    ["maya@gmail.com", "Signing in there won't open this account again"],
+    [null, "may not open this account again"],
+  ])("says what a link with the email %s means", async (email, warning) => {
+    const c = await mountAs();
+    c.askDisconnect({ ...google, email });
+    expect(c.disconnectWarning.value).toContain(warning);
+  });
+
+  it.each<[string, Partial<SsoProvider>, string]>([
+    [
+      "is off",
+      { enabled: false },
+      "Once Google is on again, signing in with it",
+    ],
+    [
+      "doesn't allow the email's domain",
+      { allowedDomains: ["acme.dev"] },
+      "maya@example.com isn't on an allowed domain for Google",
+    ],
+  ])(
+    "says when signing in links it again if the provider %s",
+    async (_, provider, warning) => {
+      const { providers, ...server } = await adminApi.fetchSsoProviders();
+      vi.mocked(adminApi.fetchSsoProviders).mockResolvedValue({
+        ...server,
+        providers: [{ ...providers[0]!, ...provider }],
+      });
+      const c = await mountAs();
+      c.askDisconnect({ ...google, email: maya.email });
+      expect(c.disconnectWarning.value).toContain(warning);
+    },
+  );
+
+  it("doesn't promise a new link while it can't tell if the provider is on", async () => {
+    vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
+    const c = await mountAs();
+    c.askDisconnect({ ...google, email: maya.email });
+    expect(c.disconnectWarning.value).toContain("If Google is on, signing in");
+  });
+
+  it("sends one request for two clicks on Disconnect", async () => {
+    const c = await mountAs();
+    c.askDisconnect(google);
+    await Promise.all([c.disconnect(), c.disconnect()]);
+    expect(adminApi.deleteUserIdentity).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the dialog open and names the provider when it fails", async () => {
+    vi.mocked(adminApi.deleteUserIdentity).mockRejectedValue(
+      apiError(500, "INTERNAL_ERROR", "Internal error."),
+    );
+    const c = await mountAs();
+    c.askDisconnect(google);
+    await c.disconnect();
+    expect(c.disconnectError.value).toBe("Couldn't disconnect Google.");
+    expect(c.toDisconnect.value).toEqual(google);
+    expect(c.disconnecting.value).toBe(false);
+  });
+
+  it("counts a link that is already gone as disconnected", async () => {
+    vi.mocked(adminApi.deleteUserIdentity).mockRejectedValue(
+      apiError(404, "SSO_IDENTITY_NOT_FOUND", "No such link."),
+    );
+    const c = await mountAs();
+    c.askDisconnect(google);
+    vi.mocked(adminApi.fetchUserIdentities).mockResolvedValue([github]);
+    await c.disconnect();
+    expect(c.identities.value).toEqual([github]);
+    expect(c.toDisconnect.value).toBeNull();
+    expect(c.disconnectError.value).toBeNull();
   });
 });

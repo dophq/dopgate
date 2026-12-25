@@ -7,7 +7,7 @@ import {
   DgBadge,
   DgButton,
   DgConfirmDialog,
-  DgCopyButton,
+  DgCopyLine,
   DgSkeleton,
   DgStatus,
 } from "~/components/ui";
@@ -58,15 +58,7 @@ const date = (iso: string | null) => (iso ? formatDateTime(iso) : "—");
       <SectionCard
         title="Key set"
         description="Apps check tokens with the public keys at this address.">
-        <div
-          class="flex h-10 min-w-0 items-center gap-2 rounded-control border border-line pl-3 pr-1">
-          <span
-            class="min-w-0 flex-1 truncate font-mono text-sm text-ink-strong sm:text-xs"
-            data-testid="jwks-url">
-            {{ jwksUrl }}
-          </span>
-          <DgCopyButton :value="jwksUrl" label="Copy" />
-        </div>
+        <DgCopyLine label="Key set address" :value="jwksUrl" />
       </SectionCard>
 
       <div v-if="loadError" class="flex flex-col items-start gap-3">

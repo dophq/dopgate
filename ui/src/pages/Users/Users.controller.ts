@@ -11,7 +11,7 @@ import type { AdminUser, UserStatus } from "~/services/types";
 import { usersQuery } from "~/queries/admin";
 import { useInvalidate } from "~/queries/invalidate";
 import { useDebounced } from "~/utils/debounce";
-import { formatRelativeTime } from "~/utils/format";
+import { formatDate, formatRelativeTime } from "~/utils/format";
 import { isValidEmail } from "~/utils/validation";
 
 export const STATUS_FILTERS: { value: UserStatus; label: string }[] = [
@@ -26,16 +26,6 @@ export interface UserRow {
   /** The day the account was made, without the time. */
   created: string;
   lastSignIn: string;
-}
-
-function formatDay(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 }
 
 export interface NewUserDraft {
@@ -102,7 +92,7 @@ export function useUsersController() {
       user,
       name: user.displayName,
       active: user.status === "active",
-      created: formatDay(user.createdAt),
+      created: formatDate(user.createdAt),
       lastSignIn: formatRelativeTime(user.lastSignInAt),
     })),
   );

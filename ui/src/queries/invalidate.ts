@@ -1,5 +1,10 @@
 import { useQueryCache, type EntryKey } from "@pinia/colada";
-import type { AdminUser, Agent } from "~/services/types";
+import type {
+  AdminUser,
+  Agent,
+  SsoProvider,
+  SsoProviderList,
+} from "~/services/types";
 import { keys } from "./keys";
 
 /**
@@ -17,6 +22,19 @@ export function useInvalidate() {
       cache.invalidateQueries({ key: keys.audit.root }),
     ]).then(() => undefined);
 
+  // The provider's page reads the list too. When the reload after a write
+  // fails, the list still has to be right about what the server confirmed.
+  function changeProviders(
+    change: (providers: SsoProvider[]) => SsoProvider[],
+  ): void {
+    const list = cache.getQueryData<SsoProviderList>(keys.sso.providers);
+    if (list)
+      cache.setQueryData(keys.sso.providers, {
+        ...list,
+        providers: change(list.providers),
+      });
+  }
+
   return {
     /** A user changed: keep the server's copy and refresh the lists. */
     userChanged(user: AdminUser): Promise<void> {
@@ -31,8 +49,28 @@ export function useInvalidate() {
     },
     agentsChanged: () => refresh(keys.agents.root),
     userTokensChanged: (userId: string) => refresh(keys.users.tokens(userId)),
+    /** The provider's page counts its linked accounts. */
+    userIdentitiesChanged: (userId: string) =>
+      refresh(keys.users.identities(userId), keys.sso.providers),
     adminsChanged: () => refresh(keys.admins),
     templatesChanged: () => refresh(keys.templates.root),
+    /** A provider was added or changed: put the server's copy in the list. */
+    ssoProviderChanged(provider: SsoProvider): Promise<void> {
+      changeProviders((providers) =>
+        providers.some((item) => item.id === provider.id)
+          ? providers.map((item) => (item.id === provider.id ? provider : item))
+          : [...providers, provider],
+      );
+      return refresh(keys.sso.providers);
+    },
+    /** A provider is gone: take it out of the list. */
+    ssoProviderRemoved(id: string): Promise<void> {
+      changeProviders((providers) =>
+        providers.filter((item) => item.id !== id),
+      );
+      return refresh(keys.sso.providers);
+    },
+    ssoProvidersChanged: () => refresh(keys.sso.providers),
     settingsChanged: () => refresh(keys.settings),
     signingKeysChanged: () => refresh(keys.signingKeys),
     accountChanged: () => refresh(keys.account.root),

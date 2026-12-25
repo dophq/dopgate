@@ -9,7 +9,7 @@ export function formatRelativeTime(
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return "Unknown";
   const seconds = Math.max(0, Math.floor((now.getTime() - then) / 1000));
-  if (seconds < 45) return "just now";
+  if (seconds < 60) return "just now";
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
@@ -32,6 +32,17 @@ export function formatDateTime(iso: string | null): string {
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+  });
+}
+
+/** The day of an RFC 3339 timestamp, e.g. `Nov 9, 2026`. */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
   });
 }
 

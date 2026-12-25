@@ -33,3 +33,14 @@ export function mountController<T>(factory: () => T) {
 export function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve));
 }
+
+/** A promise the test settles itself, for a call still on its way. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}

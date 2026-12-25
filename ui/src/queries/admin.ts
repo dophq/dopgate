@@ -2,10 +2,13 @@ import { defineInfiniteQueryOptions, defineQueryOptions } from "@pinia/colada";
 import {
   fetchSettings,
   fetchSigningKeys,
+  fetchSsoPresets,
+  fetchSsoProviders,
   fetchTemplate,
   fetchTemplates,
   fetchUser,
   fetchAgent,
+  fetchUserIdentities,
   fetchUserSessions,
   listAdmins,
   listAgents,
@@ -46,6 +49,12 @@ export const userQuery = defineQueryOptions((id: string) => ({
 export const userSessionsQuery = defineQueryOptions((id: string) => ({
   key: keys.users.sessions(id),
   query: ({ signal }) => fetchUserSessions(id, signal),
+}));
+
+/** The provider accounts a user can sign in with. */
+export const userIdentitiesQuery = defineQueryOptions((id: string) => ({
+  key: keys.users.identities(id),
+  query: ({ signal }) => fetchUserIdentities(id, signal),
 }));
 
 /** A user's personal tokens. */
@@ -96,6 +105,19 @@ export const templateQuery = defineQueryOptions((name: TemplateName) => ({
   // A refetch on focus would not touch the draft, but there's no need.
   refetchOnWindowFocus: false,
 }));
+
+/** Every provider, with the callback URL and what the server is missing. */
+export const ssoProvidersQuery = defineQueryOptions({
+  key: keys.sso.providers,
+  query: ({ signal }) => fetchSsoProviders(signal),
+});
+
+export const ssoPresetsQuery = defineQueryOptions({
+  key: keys.sso.presets,
+  query: ({ signal }) => fetchSsoPresets(signal),
+  // They are compiled into the server.
+  staleTime: Infinity,
+});
 
 export const settingsQuery = defineQueryOptions({
   key: keys.settings,

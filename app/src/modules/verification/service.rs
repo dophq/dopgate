@@ -21,7 +21,7 @@ use crate::{
   modules::{
     accounts::repository::{self as accounts, AccountRow},
     audit,
-    auth::model::AuthTokens,
+    auth::{self, model::AuthTokens},
     email_templates,
     sessions::{self, model::SignInMethod},
     settings,
@@ -38,8 +38,9 @@ pub struct CodeTarget<'a> {
   pub email: &'a str,
   pub account_id: Option<&'a str>,
   pub display_name: Option<&'a str>,
-  /// For email changes: the account's current address, for the message.
-  pub current_email: Option<&'a str>,
+  /// For email changes: the account that moves, as it was when its password
+  /// was checked.
+  pub moving: Option<&'a AccountRow>,
 }
 
 /// The per-email limits on sending codes: a short wait between codes of the
@@ -89,6 +90,15 @@ pub async fn issue(
   let code = otp::generate_code();
   let ip_address = client_ip::current().map(|address| address.to_string());
   let mut tx = state.db.pool().begin().await?;
+  // The account before its codes, the order taking an account back needs:
+  // it holds the account when it voids them.
+  if let Some(account) = target.moving {
+    if !accounts::lock_if_same_password(&mut tx, realm, account).await? {
+      return Err(auth::service::wrong_current_password());
+    }
+  } else if let Some(id) = target.account_id {
+    accounts::find_by_id_for_update(&mut tx, realm, id).await?;
+  }
   repository::replace(
     &mut tx,
     realm,
@@ -107,7 +117,7 @@ pub async fn issue(
   tx.commit().await?;
   let mut values = email_templates::service::base_values(
     state,
-    target.current_email.unwrap_or(target.email),
+    target.moving.map_or(target.email, |account| &account.email),
     target.display_name,
   )
   .await?;
@@ -129,7 +139,17 @@ pub async fn consume(
 ) -> Result<(Transaction<'static, Postgres>, repository::CodeRow), HttpError> {
   let config = settings::service::limits(state.db.pool()).await?;
   let mut tx = state.db.pool().begin().await?;
-  let Some(row) = repository::latest(&mut tx, realm, email, purpose.as_str()).await? else {
+  // The account before its code, as in `issue`.
+  let owner = repository::owner_of_latest(&mut tx, realm, email, purpose.as_str()).await?;
+  match owner.as_deref() {
+    Some(id) => accounts::find_by_id_for_update(&mut tx, realm, id).await?,
+    None => accounts::find_by_email_for_update(&mut tx, realm, email).await?,
+  };
+  // A code sent to someone else in the meantime replaced the one asked about.
+  let row = repository::latest(&mut tx, realm, email, purpose.as_str())
+    .await?
+    .filter(|row| row.account_id == owner);
+  let Some(row) = row else {
     tx.rollback().await?;
     return Err(HttpError::bad_request(
       CODE_INVALID,
@@ -223,7 +243,7 @@ pub async fn send(
             email: &email,
             account_id: None,
             display_name: None,
-            current_email: None,
+            moving: None,
           },
         )
         .await?;
@@ -239,7 +259,7 @@ pub fn target_for(account: &AccountRow) -> CodeTarget<'_> {
     email: &account.email,
     account_id: Some(&account.id),
     display_name: account.display_name.as_deref(),
-    current_email: None,
+    moving: None,
   }
 }
 
@@ -263,7 +283,7 @@ pub async fn confirm(
     Purpose::EmailVerify | Purpose::Login => {
       let (mut tx, _row) =
         consume(state, Realm::App, request.purpose, &email, &request.code).await?;
-      let user = match accounts::find_by_email(&mut *tx, Realm::App, &email).await? {
+      let user = match accounts::find_by_email_for_update(&mut tx, Realm::App, &email).await? {
         Some(user) => user,
         None if request.purpose == Purpose::Login => create_passwordless(&mut tx, &email).await?,
         None => {
@@ -278,11 +298,27 @@ pub async fn confirm(
       }
       if !user.is_verified() {
         accounts::mark_verified(&mut *tx, Realm::App, &user.id).await?;
-        audit::service::record(
-          &mut tx,
-          audit::service::Event::user(&user.id, &user.email, "user.email_verified"),
-        )
-        .await?;
+        let event = audit::service::Event::user(&user.id, &user.email, "user.email_verified");
+        // Anyone can sign up with someone else's email. A sign-in code shows
+        // who reads the inbox and nothing about who chose the password. The
+        // sign-up code keeps it: that code finishes the sign-up that set it.
+        let event = if request.purpose == Purpose::Login {
+          let password_removed = accounts::remove_password(&mut *tx, Realm::App, &user.id).await?;
+          let sessions_ended =
+            sessions::service::revoke_all(&mut tx, Realm::App, &user.id, None, "email_verified")
+              .await?;
+          let removed = remove_unproven_access(&mut tx, &user.id).await?;
+          event.metadata(serde_json::json!({
+            "passwordRemoved": password_removed,
+            "sessionsEnded": sessions_ended,
+            "personalTokensDeleted": removed.personal_tokens,
+            "agentsDeleted": removed.agents,
+            "linksRemoved": removed.links,
+          }))
+        } else {
+          event
+        };
+        audit::service::record(&mut tx, event).await?;
       }
       let grant = sessions::service::start(
         &mut tx,
@@ -313,6 +349,19 @@ pub async fn confirm(
   }
 }
 
+/// Take away what could still open or move a user's account after its
+/// password and sessions are gone: personal tokens, agents, linked
+/// providers, and codes not used yet, such as one for an email change. For
+/// the first time someone proves they read the inbox, since all of it was
+/// made before that. The caller holds the account's lock.
+pub async fn remove_unproven_access(
+  tx: &mut PgConnection,
+  user_id: &str,
+) -> Result<users::DeletedAccess, HttpError> {
+  repository::consume_all(&mut *tx, Realm::App, user_id).await?;
+  Ok(users::delete_access(tx, user_id).await?)
+}
+
 /// A member account for a first sign-in by code, when settings allow it.
 async fn create_passwordless(
   tx: &mut PgConnection,
@@ -334,6 +383,7 @@ async fn create_passwordless(
       email,
       password_hash: None,
       display_name: None,
+      avatar_url: None,
       email_verified: true,
       public_metadata: &empty,
       private_metadata: &empty,

@@ -43,7 +43,8 @@ pub async fn forgot(
 
 /// Set a new password with the emailed code. Every session of the account
 /// ends, the lockout clears, and the email counts as verified: the user just
-/// proved they read that inbox.
+/// proved they read that inbox. The first time a user proves it, their
+/// personal tokens, agents, linked providers and other codes go too.
 pub async fn reset(
   state: &AppState,
   realm: Realm,
@@ -87,12 +88,19 @@ pub async fn reset(
   accounts::mark_verified(&mut *tx, realm, &user.id).await?;
   let ended =
     sessions::service::revoke_all(&mut tx, realm, &user.id, None, "password_reset").await?;
+  let mut metadata = serde_json::json!({ "sessionsEnded": ended });
+  if realm == Realm::App && !user.is_verified() {
+    let removed = verification::remove_unproven_access(&mut tx, &user.id).await?;
+    metadata["personalTokensDeleted"] = removed.personal_tokens.into();
+    metadata["agentsDeleted"] = removed.agents.into();
+    metadata["linksRemoved"] = removed.links.into();
+  }
   let actor_type = verification::actor_type_of(&mut *tx, realm, &user.id).await?;
   let action = format!("{}.password_reset", realm.resource());
   audit::service::record(
     &mut tx,
     audit::service::Event::account(realm, &user.id, &user.email, actor_type, &action)
-      .metadata(serde_json::json!({ "sessionsEnded": ended })),
+      .metadata(metadata),
   )
   .await?;
   tx.commit().await?;

@@ -26,9 +26,11 @@ async function nextFrame(): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
-afterEach(() => {
+afterEach(async () => {
   app?.unmount();
   app = null;
+  // An open modal gives focus back a frame after it goes.
+  await nextFrame();
   document.body.innerHTML = "";
 });
 
@@ -54,5 +56,31 @@ describe("DgModal", () => {
     expect(
       document.activeElement?.contains(document.querySelector("input")),
     ).toBe(true);
+  });
+
+  it("leaves focus alone on a page that loads with the dialog closed", async () => {
+    const main = document.createElement("main");
+    main.tabIndex = -1;
+    document.body.append(main);
+    mountModal(false);
+    await nextFrame();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("doesn't pull focus back from where it went when it closes", async () => {
+    const [opener, elsewhere] = ["opener", "elsewhere"].map((text) => {
+      const button = document.createElement("button");
+      button.textContent = text;
+      document.body.append(button);
+      return button;
+    });
+    opener!.focus();
+    const { open } = mountModal(false);
+    open.value = true;
+    await nextFrame();
+    open.value = false;
+    elsewhere!.focus();
+    await nextFrame();
+    expect(document.activeElement).toBe(elsewhere);
   });
 });

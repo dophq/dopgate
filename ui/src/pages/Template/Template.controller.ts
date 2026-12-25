@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { onBeforeRouteLeave, useRoute } from "vue-router";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { errorMessage, isAbortError } from "~/services/api";
 import {
@@ -200,8 +200,11 @@ export function useTemplateController({ previewDelay = 400 } = {}) {
     copiedTimer = setTimeout(() => (copied.value = null), 1500);
   }
 
-  // Unsaved changes
-  onBeforeRouteLeave(() => !dirty.value || window.confirm(LEAVE_PROMPT));
+  // Unsaved changes. Going from one template to another counts as an update
+  // of this route, not as leaving it.
+  const mayLeave = () => !dirty.value || window.confirm(LEAVE_PROMPT);
+  onBeforeRouteLeave(mayLeave);
+  onBeforeRouteUpdate(mayLeave);
 
   function onBeforeUnload(event: BeforeUnloadEvent): void {
     if (!dirty.value) return;

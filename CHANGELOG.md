@@ -6,30 +6,57 @@ All notable changes to Dopgate are documented in this file. The format follows
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-24
+
+Your app's users can sign in through Google, GitHub, Keycloak or any OpenID
+Connect provider, which you set up in the console. Before upgrading, back up the
+database and read the three breaking changes below.
+
 ### Added
 
+- Single sign-on with several providers at once: Google, GitHub, Keycloak,
+  Microsoft, Okta and any OpenID Connect provider. Set them up on the console's
+  [Single sign-on](docs/guide/single-sign-on.md) page.
+- Users list, connect and disconnect their providers under
+  `/api/v1/auth/sso/identities`, and admins on the user's page or under
+  `/api/v1/admin/users/{id}/identities`.
+- `GET /api/v1/auth/methods` lists the providers as `sso`, and sessions show
+  `method: "sso"` with the provider's name as `provider`.
 - `dopgate admin reset-password EMAIL` sets a new password for root or an
-  admin who lost theirs, the same command Dopbase has. It prints a generated
-  password once, or reads one with `--password-stdin`. It clears the
-  lockout, ends the account's console sessions, and voids codes already
-  emailed to it. It sends no email, so it works without SMTP.
-- An overview for the `dopbase/dopgate` page on Docker Hub, kept in
-  `scripts/release/docker-hub-overview.md`. The `Docker Hub page` workflow
-  sends it and the short description to Docker Hub when it changes on main.
-  It needs a `DOCKERHUB_PAGE_TOKEN` secret with read, write and delete
-  access.
+  admin who lost theirs. It works without SMTP.
 
 ### Changed
 
-- **Breaking:** The Swagger UI at `/api/docs` and `/api/v1/openapi.json` are
-  off by default. Set `DOPGATE_DOCS=true` or `--docs true` to serve them.
-- **Breaking:** `DOPGATE_SMTP_URL`, such as
-  `smtp://user:password@smtp.example.com:587`, replaces `DOPGATE_SMTP_HOST`,
-  `PORT`, `SECURITY`, `USERNAME` and `PASSWORD`. `[smtp]` in the config file
-  takes `url` the same way. The old variables are ignored.
-- The README and the docs show how to pull `dopbase/dopgate` from Docker
-  Hub, and their `docker run` and Compose examples use that image, so they
-  work without a build.
+- **Breaking:** Startup applies two migrations for single sign-on, and 0.1.0
+  can't start on the database afterwards. Back up before upgrading.
+- **Breaking:** `/api/docs` and `/api/v1/openapi.json` are off by default. Set
+  `DOPGATE_DOCS=true` or `--docs true` to serve them.
+- **Breaking:** `DOPGATE_SMTP_URL` replaces `DOPGATE_SMTP_HOST`, `PORT`,
+  `SECURITY`, `USERNAME` and `PASSWORD`, which are ignored. See
+  [Coming from 0.1.0](docs/self-hosting/smtp.md#coming-from-010).
+- The console sidebar groups its pages under **Accounts**, **Authentication**
+  and **Instance**. Admins moved next to Users and Agents.
+- In the console, user and agent IDs and the key set address stay on one line
+  that you can slide sideways, with a copy button.
+
+### Fixed
+
+- Closing a dialog in the console puts keyboard focus back where it was. It
+  used to get lost, so the next Tab started at the top of the page.
+- The console shows `just now` for anything under a minute old. It showed
+  `0m ago` from 45 seconds on.
+- Going back in the browser from one email template to another asks about
+  unsaved changes. They used to follow, and could be saved to the wrong email.
+- A failed refresh keeps the user and agent pages and what you typed there.
+  Leaving one during a delete no longer sends you back to the list.
+
+### Security
+
+- The first sign-in by emailed code or password reset on an unverified account
+  [removes everything made before it](docs/guide/sign-in.md#the-first-code-on-an-unverified-account),
+  so whoever signed up with someone else's email is shut out.
+- Request logs name the path only, so one-time codes and tickets in query
+  strings stay out of them at the `debug` level.
 
 ## 0.1.0 - 2026-11-20
 

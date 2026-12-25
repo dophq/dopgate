@@ -14,6 +14,10 @@ import type {
   Session,
   Settings,
   SigningKey,
+  SsoIdentity,
+  SsoPreset,
+  SsoProvider,
+  SsoProviderList,
   Template,
   TemplateContent,
   TemplateName,
@@ -105,6 +109,24 @@ export function fetchUserSessions(
   signal?: AbortSignal,
 ): Promise<Session[]> {
   return api(`${userPath(id)}/sessions`, { signal });
+}
+
+/** The provider accounts a user can sign in with. */
+export function fetchUserIdentities(
+  id: string,
+  signal?: AbortSignal,
+): Promise<SsoIdentity[]> {
+  return api(`${userPath(id)}/identities`, { signal });
+}
+
+/** Disconnects one. The account and its sessions stay. */
+export function deleteUserIdentity(
+  id: string,
+  identityId: string,
+): Promise<null> {
+  return api(`${userPath(id)}/identities/${encodeURIComponent(identityId)}`, {
+    method: "DELETE",
+  });
 }
 
 export function revokeUserSessions(id: string): Promise<null> {
@@ -239,6 +261,61 @@ export function enableAgent(id: string): Promise<Agent> {
 
 export function deleteAgent(id: string): Promise<null> {
   return api(agentPath(id), { method: "DELETE" });
+}
+
+// Single sign-on providers
+
+const ssoProviderPath = (id: string) =>
+  `/admin/sso/providers/${encodeURIComponent(id)}`;
+
+export function fetchSsoPresets(signal?: AbortSignal): Promise<SsoPreset[]> {
+  return api("/admin/sso/presets", { signal });
+}
+
+export function fetchSsoProviders(
+  signal?: AbortSignal,
+): Promise<SsoProviderList> {
+  return api("/admin/sso/providers", { signal });
+}
+
+export interface NewSsoProvider {
+  preset: string;
+  displayName: string;
+  /** Left out for GitHub. */
+  issuer?: string;
+  clientId: string;
+  clientSecret: string;
+  allowSignup: boolean;
+  allowedDomains: string[];
+}
+
+/** The new provider starts off and untested. */
+export function createSsoProvider(body: NewSsoProvider): Promise<SsoProvider> {
+  return api("/admin/sso/providers", { method: "POST", body });
+}
+
+/**
+ * A new issuer, client ID or secret turns the provider off until a new test
+ * passes. A new issuer also disconnects its accounts.
+ */
+export type SsoProviderChanges = Partial<Omit<NewSsoProvider, "preset">> & {
+  enabled?: boolean;
+};
+
+export function updateSsoProvider(
+  id: string,
+  body: SsoProviderChanges,
+): Promise<SsoProvider> {
+  return api(ssoProviderPath(id), { method: "PATCH", body });
+}
+
+export function deleteSsoProvider(id: string): Promise<null> {
+  return api(ssoProviderPath(id), { method: "DELETE" });
+}
+
+/** Answers a URL to send this browser to. It works once, for 60 seconds. */
+export function startSsoTest(id: string): Promise<{ url: string }> {
+  return api(`${ssoProviderPath(id)}/test`, { method: "POST" });
 }
 
 // Signing keys

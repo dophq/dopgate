@@ -1,8 +1,12 @@
 import { about, expect, step, test, useServer } from "../harness/index.ts";
 import { openAs } from "../harness/helpers.ts";
+import { person } from "../harness/oidc.ts";
+import { ACCOUNT_PAGE, readyProvider, signedIn, SSO_ENV, useOidc, walk } from "../harness/sso.ts";
+import { slowReads } from "./instance.support.ts";
 import { plainUser, userRow } from "./people.support.ts";
 
-const app = useServer();
+const app = useServer({ env: SSO_ENV });
+const newOidc = useOidc(app);
 
 /** What the service key reads from a user, for checking what the page saved. */
 async function stored(id: string) {
@@ -64,6 +68,112 @@ test(
     });
   },
 );
+
+test(
+  "a long ID stays on one line, slides sideways and copies whole",
+  {
+    tag: ["@console", "@users"],
+    annotation: about(
+      "The ID card is narrower than a user ID. The ID stays on one line with a bar under it. Dragging the text, dragging the bar and the arrow keys each move it, the page itself stays where it is, and the copy button takes the whole ID from any position.",
+    ),
+  },
+  async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const ida = await plainUser(app);
+    await openAs(page, await app.root(), `/users/${ida.id}`);
+    const facts = page.getByTestId("user-facts");
+    const line = facts.getByRole("group", { name: "User ID" });
+    const bar = facts.getByTestId("copy-line-bar");
+    const slid = () => line.evaluate((el) => el.scrollLeft);
+    const end = () => line.evaluate((el) => el.scrollWidth - el.clientWidth);
+    /** Presses on `target`, moves the mouse sideways by `by` and lets go. */
+    const drag = async (target: typeof line, by: number) => {
+      const box = (await target.boundingBox())!;
+      const y = box.y + box.height / 2;
+      const x = box.x + box.width / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + by, y, { steps: 5 });
+      await page.mouse.up();
+    };
+    await step("The ID is on one line, wider than its box, with a bar", async () => {
+      await expect(bar).toBeVisible();
+      expect(await end()).toBeGreaterThan(20);
+      expect((await line.getByText(ida.id).boundingBox())!.height).toBeLessThan(40);
+      expect(await slid()).toBe(0);
+    });
+    await step("Drag the text left to see the end of the ID", async () => {
+      await drag(line, -100);
+      expect(await slid()).toBe(await end());
+    });
+    await step("Copy puts the whole ID on the clipboard", async () => {
+      await facts.getByRole("button", { name: "Copy user ID" }).click();
+      await expect(facts.getByRole("button", { name: "Copied" })).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(ida.id);
+    });
+    await step("Drag the bar left to come back, and right to go to the end", async () => {
+      await drag(bar, -90);
+      expect(await slid()).toBe(0);
+      await drag(bar, 90);
+      expect(await slid()).toBe(await end());
+    });
+    await step("The arrow keys move it too", async () => {
+      await line.focus();
+      await page.keyboard.press("ArrowLeft");
+      await expect.poll(slid).toBeLessThan(await end());
+    });
+    await step("A double click selects the whole ID", async () => {
+      await line.dblclick();
+      expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe(ida.id);
+    });
+    await step("The page itself never moved sideways", async () => {
+      expect(
+        await page.evaluate(() => [scrollX, document.documentElement.scrollWidth - innerWidth <= 0]),
+      ).toEqual([0, true]);
+    });
+  },
+);
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test(
+    "a finger on the bar under a long ID slides it",
+    {
+      tag: ["@console", "@users"],
+      annotation: about(
+        "Swiping the ID itself is the browser's own scrolling. The bar under it answers to a finger too, and moves the ID the way a scrollbar does.",
+      ),
+    },
+    async ({ page }) => {
+      const ida = await plainUser(app);
+      await openAs(page, await app.root(), `/users/${ida.id}`);
+      const facts = page.getByTestId("user-facts");
+      const line = facts.getByRole("group", { name: "User ID" });
+      const slid = () => line.evaluate((el) => el.scrollLeft);
+      const touch = await page.context().newCDPSession(page);
+      /** Puts a finger on the bar, moves it sideways by `by` and lifts it. */
+      const swipe = async (by: number) => {
+        const box = (await facts.getByTestId("copy-line-bar").boundingBox())!;
+        const at = (x: number) => [{ x: box.x + box.width / 2 + x, y: box.y + box.height / 2 }];
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+        for (const part of [0.25, 0.5, 0.75, 1])
+          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(by * part) });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await step("Swipe the bar right to see the end of the ID", async () => {
+        await swipe(90);
+        await expect
+          .poll(slid)
+          .toBe(await line.evaluate((el) => el.scrollWidth - el.clientWidth));
+      });
+      await step("Swipe it left to come back", async () => {
+        await swipe(-90);
+        await expect.poll(slid).toBe(0);
+      });
+    },
+  );
+});
 
 test(
   "a user who signs in with codes and has not confirmed shows the matching badges",
@@ -499,10 +609,13 @@ test(
       });
       await step("Confirm Revoke", async () => {
         const dialog = page.getByRole("dialog", { name: `Revoke “${name}”?` });
+        await slowReads(page, `/admin/users/${ana.id}/personal-tokens`);
         await page.getByTestId("user-tokens").getByRole("button", { name: "Revoke" }).click();
         await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
         await expect(page.getByText(`Revoked the personal token “${name}”.`)).toBeVisible();
         await expect(page.getByText("No personal tokens.")).toBeVisible();
+        // The button is gone with the token, so the keyboard stays on the page.
+        await expect(page.getByRole("main")).toBeFocused();
       });
       await step("The token no longer signs in", async () => {
         const traded = await app.api.post("/auth/token", { token: secret }, { record: false });
@@ -567,6 +680,89 @@ test(
       await page.getByRole("dialog", { name: "Turn off this account?" }).getByRole("button", { name: "Turn off" }).click();
       await expect(page.getByText("Account turned off. Its sessions have ended.")).toBeVisible();
       expect((await stored(pat.id)).status).toBe("disabled");
+    });
+  },
+);
+
+test(
+  "a provider the user signed in with is listed, and an admin can disconnect it",
+  {
+    tag: ["@console", "@users", "@sso"],
+    annotation: about(
+      "Someone signs in through a provider, which makes their account. Their page lists the provider with the email they use there, and the session names it. Disconnect asks first, and Cancel keeps the link. After the yes the link is gone on the server, and the account and its session stay.",
+    ),
+  },
+  async ({ page }) => {
+    const idp = await newOidc();
+    const provider = await readyProvider(app, idp, { displayName: "Acme SSO" });
+    const email = `${app.uniq("ana")}@dopbase.com`;
+    const { user } = await signedIn(app, idp, provider, person("ana", email));
+    const root = await app.root();
+    const count = async (what: "identities" | "sessions") =>
+      (await root.api.get(`/admin/users/${user.id}/${what}`, { record: false })).data.length;
+    await openAs(page, root, `/users/${user.id}`);
+    const row = page.getByTestId("user-identity");
+    const dialog = page.getByRole("dialog", { name: "Disconnect Acme SSO?" });
+    await step("The card and the session name the provider", async () => {
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText(["Acme SSO"]);
+      await expect(row).toContainText([email]);
+      await expect(page.getByTestId("user-session")).toContainText(["Acme SSO"]);
+    });
+    await step("Cancel keeps the link", async () => {
+      await row.getByRole("button", { name: "Disconnect Acme SSO" }).click();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(await count("identities")).toBe(1);
+    });
+    await step("Disconnect removes the link and leaves the session", async () => {
+      await row.getByRole("button", { name: "Disconnect Acme SSO" }).click();
+      await dialog.getByRole("button", { name: "Disconnect" }).click();
+      await expect(page.getByText("No connected providers.")).toBeVisible();
+      expect(await count("identities")).toBe(0);
+      expect(await count("sessions")).toBe(1);
+    });
+  },
+);
+
+test(
+  "disconnecting a link with another email warns that signing in won't bring it back",
+  {
+    tag: ["@console", "@users", "@sso"],
+    annotation: about(
+      "A signed-in user can connect a provider account that has another email. Their page shows a turned-off provider as off and leaves it out of the ways to sign in. The dialog says that signing in there won't open this account again, and that is what happens: the next sign-in makes a new account.",
+    ),
+  },
+  async ({ page }) => {
+    const idp = await newOidc();
+    const provider = await readyProvider(app, idp, { displayName: "Home SSO" });
+    const root = await app.root();
+    const ana = await app.user("ana");
+    const other = `${app.uniq("home")}@dopbase.com`;
+    const started = await ana.api.post(`/auth/sso/${provider}/link`, { redirectUrl: ACCOUNT_PAGE });
+    idp.next(person("ana-at-home", other));
+    await walk(app, await app.newApi("browser"), started.data.url);
+    const turn = (enabled: boolean) =>
+      root.api.must("PATCH", `/admin/sso/providers/${provider}`, { enabled }, { record: false });
+
+    await step("While the provider is off, the page doesn't offer it as a way in", async () => {
+      await turn(false);
+      await openAs(page, root, `/users/${ana.id}`);
+      await expect(page.getByTestId("user-identity")).toContainText([/Home SSO.*Off/s]);
+      await expect(page.getByTestId("user-facts")).toContainText("Password or email code");
+    });
+    await step("The dialog warns about the other email", async () => {
+      await turn(true);
+      await page.reload();
+      await page.getByRole("button", { name: "Disconnect Home SSO" }).click();
+      const dialog = page.getByRole("dialog", { name: "Disconnect Home SSO?" });
+      await expect(dialog).toContainText(`Home SSO has this person as ${other}, not ${ana.email}.`);
+      await dialog.getByRole("button", { name: "Disconnect" }).click();
+      await expect(page.getByText("No connected providers.")).toBeVisible();
+    });
+    await step("Signing in there makes a new account", async () => {
+      const again = await signedIn(app, idp, provider, person("ana-at-home", other));
+      expect(again.user.id).not.toBe(ana.id);
     });
   },
 );

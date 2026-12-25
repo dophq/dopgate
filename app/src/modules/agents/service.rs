@@ -21,9 +21,10 @@ use crate::{
     },
     tokens::{AGENT_ID_PREFIX, AGENT_TOKEN_PREFIX},
   },
+  extractors::UserIdentity,
   http::HttpError,
   models::{AuthIdentity, UserStatus},
-  modules::{audit, settings},
+  modules::{audit, sessions, settings},
   services::token,
   state::AppState,
 };
@@ -35,7 +36,7 @@ const DESCRIPTION_MAX_CHARS: usize = 280;
 #[derive(Clone, Copy)]
 pub enum Owner<'a> {
   Admin(&'a str),
-  User(&'a str),
+  User(&'a UserIdentity),
 }
 
 fn not_found() -> HttpError {
@@ -226,17 +227,15 @@ pub async fn create(
   let (secret, hash, last_four) = new_token()?;
   let id = token::public_id(AGENT_ID_PREFIX);
   let mut tx = state.db.pool().begin().await?;
-  if let Owner::User(user_id) = owner {
+  if let Owner::User(user) = owner {
     let rules = settings::service::self_service(&mut *tx).await?;
     if !rules.agents {
       return Err(feature_off());
     }
-    // Lock the user so two requests can't both slip under the limit.
-    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE")
-      .bind(user_id)
-      .execute(&mut *tx)
-      .await?;
-    if repository::count_for_user(&mut *tx, user_id).await? >= i64::from(rules.max_agents_per_user)
+    // The lock also keeps two requests from both slipping under the limit.
+    sessions::service::lock_signed_in(&mut tx, user).await?;
+    if repository::count_for_user(&mut *tx, &user.user_id).await?
+      >= i64::from(rules.max_agents_per_user)
     {
       return Err(HttpError::conflict(
         LIMIT_REACHED,
@@ -249,7 +248,7 @@ pub async fn create(
   }
   let (owner_admin_id, owner_user_id) = match owner {
     Owner::Admin(id) => (Some(id), None),
-    Owner::User(id) => (None, Some(id)),
+    Owner::User(user) => (None, Some(user.user_id.as_str())),
   };
   match repository::insert(
     &mut *tx,

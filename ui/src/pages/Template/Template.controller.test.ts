@@ -12,6 +12,7 @@ const { leaveGuards } = vi.hoisted(() => ({
 vi.mock("vue-router", () => ({
   useRoute: () => ({ params: { name: "login_code" } }),
   onBeforeRouteLeave: (guard: () => boolean) => leaveGuards.push(guard),
+  onBeforeRouteUpdate: () => {},
 }));
 vi.mock("~/services/admin.api");
 vi.mock("~/utils/clipboard", () => ({ copyText: vi.fn(async () => true) }));

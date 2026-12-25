@@ -6,26 +6,33 @@ const app = useServer();
 const PAGES = [
   { link: "Users", path: "/users", heading: "Users" },
   { link: "Agents", path: "/agents", heading: "Agents" },
-  { link: "Templates", path: "/templates", heading: "Email templates" },
   { link: "Admins", path: "/admins", heading: "Admins" },
-  { link: "Settings", path: "/settings", heading: "Settings" },
+  { link: "Single sign-on", path: "/sso", heading: "Single sign-on" },
+  { link: "Email templates", path: "/templates", heading: "Email templates" },
   { link: "Signing keys", path: "/keys", heading: "Signing keys" },
+  { link: "Settings", path: "/settings", heading: "Settings" },
   { link: "Audit log", path: "/audit", heading: "Audit log" },
 ] as const;
+
+const GROUPS = {
+  Accounts: ["Users", "Agents", "Admins"],
+  Authentication: ["Single sign-on", "Email templates", "Signing keys"],
+  Instance: ["Settings", "Audit log"],
+};
 
 test(
   "every sidebar link opens its page and is marked as the current one",
   {
     tag: ["@console", "@smoke"],
     annotation: about(
-      "The sidebar groups seven pages under People, Email and Instance. Each link opens its page, and only that link is marked as the current page.",
+      "The sidebar groups the pages under Accounts, Authentication and Instance, with Admins next to Users and Agents. Each link opens its page, and only that link is marked as the current page.",
     ),
   },
   async ({ page }) => {
     await openAs(page, await app.root(), "/users");
-    await step("The sidebar shows its three groups", async () => {
-      for (const group of ["People", "Email", "Instance"]) {
-        await expect(page.getByRole("region", { name: group })).toBeVisible();
+    await step("The sidebar shows its three groups, each with its pages", async () => {
+      for (const [group, links] of Object.entries(GROUPS)) {
+        await expect(page.getByRole("region", { name: group }).getByRole("link")).toHaveText(links);
       }
       await expect(page.getByText("Admin Console").first()).toBeVisible();
     });
@@ -119,7 +126,7 @@ test(
   async ({ page }) => {
     const sam = await app.admin("sam");
     await openAs(page, sam, "/users");
-    await step("All seven links are in the sidebar", async () => {
+    await step("Every link is in the sidebar", async () => {
       for (const target of PAGES) {
         await expect(nav(page, target.link)).toBeVisible();
       }
@@ -149,7 +156,7 @@ test(
   {
     tag: "@console",
     annotation: about(
-      "At 390 pixels wide the sidebar is gone. A top bar with the Dopgate lockup and a menu button replaces it, and the button opens the same navigation and account menu in a sheet. Choosing a page closes the sheet, and Escape does too.",
+      "At 390 pixels wide the sidebar is gone. A top bar with the Dopgate lockup and a menu button replaces it, and the button opens the same navigation and account menu in a sheet. Choosing a page closes the sheet. Escape does too, and puts the keyboard back on the menu button.",
     ),
   },
   async ({ page }) => {
@@ -181,9 +188,10 @@ test(
     });
     await step("Escape closes the sheet", async () => {
       await open.click();
-      await expect(sheet).toBeVisible();
+      await expect(sheet).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
+      await expect(open).toBeFocused();
     });
     await step("The account menu in the sheet leads to Account", async () => {
       await open.click();

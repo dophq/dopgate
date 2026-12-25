@@ -27,11 +27,6 @@ describe("useDashboardLayoutController", () => {
     expect(c.email.value).toBe(admin.email);
     expect(c.roleName.value).toBe("Admin");
     expect(c.activePage.value).toBe("users");
-    expect(c.sections.map((s) => s.label)).toEqual([
-      "People",
-      "Email",
-      "Instance",
-    ]);
   });
 
   it("signs out and lands on the sign-in page", async () => {

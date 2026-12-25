@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as adminApi from "~/services/admin.api";
 import type { Agent } from "~/services/types";
-import { mountController, settle } from "~/tests/mount-controller";
+import { deferred, mountController, settle } from "~/tests/mount-controller";
 import { admin, apiError, root, signInAs } from "~/tests/fixtures";
 import { useAgentController } from "./Agent.controller";
 
@@ -37,12 +37,14 @@ beforeEach(() => {
   });
 });
 
-async function mountAs(viewer = root) {
+async function mountPage(viewer = root) {
   signInAs(viewer);
-  const { controller } = mountController(useAgentController);
+  const mounted = mountController(useAgentController);
   await settle();
-  return controller;
+  return mounted;
 }
+
+const mountAs = async (viewer = root) => (await mountPage(viewer)).controller;
 
 describe("useAgentController", () => {
   it("loads the agent into editable drafts for its owner", async () => {
@@ -145,5 +147,35 @@ describe("useAgentController", () => {
     c.ask("delete");
     await c.confirm();
     expect(push).toHaveBeenCalledWith({ name: "agents" });
+  });
+
+  it("leaves an admin alone who left before the delete was done", async () => {
+    const { promise, resolve } = deferred<null>();
+    vi.mocked(adminApi.deleteAgent).mockReturnValue(promise);
+    const { controller, unmount } = await mountPage();
+    controller.ask("delete");
+    const deleting = controller.confirm();
+    unmount();
+    resolve(null);
+    await deleting;
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps the page and its drafts when reading the agent again fails", async () => {
+    const c = await mountAs();
+    c.name.value = "billing-bot";
+    vi.mocked(adminApi.fetchAgent).mockRejectedValue(new TypeError());
+    await c.reload();
+    expect(c.loadError.value).toBeNull();
+    expect(c.name.value).toBe("billing-bot");
+  });
+
+  it("says so when the agent was deleted meanwhile", async () => {
+    const c = await mountAs();
+    vi.mocked(adminApi.fetchAgent).mockRejectedValue(
+      apiError(404, "NOT_FOUND", "No agent has this ID."),
+    );
+    await c.reload();
+    expect(c.loadError.value).toBe("No agent has this ID.");
   });
 });

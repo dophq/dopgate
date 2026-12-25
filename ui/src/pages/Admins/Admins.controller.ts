@@ -159,9 +159,11 @@ export function useAdminsController() {
     notice.value = null;
     try {
       await action();
+      // The list first: a removed row takes its menu button along, and focus
+      // would go down with it after the dialog gave it back.
+      await invalidate.adminsChanged();
       confirm.value = null;
       notice.value = done;
-      await invalidate.adminsChanged();
     } catch (cause) {
       actionError.value = errorMessage(cause, fallback);
     } finally {

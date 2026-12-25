@@ -25,6 +25,7 @@ export const keys = {
     one: (id: string): EntryKey => ["users", "one", id],
     sessions: (id: string): EntryKey => ["users", "sessions", id],
     tokens: (id: string): EntryKey => ["users", "tokens", id],
+    identities: (id: string): EntryKey => ["users", "identities", id],
   },
   agents: {
     root: ["agents"] as EntryKey,
@@ -40,6 +41,10 @@ export const keys = {
     root: ["templates"] as EntryKey,
     list: ["templates", "list"] as EntryKey,
     one: (name: string): EntryKey => ["templates", "one", name],
+  },
+  sso: {
+    presets: ["sso", "presets"] as EntryKey,
+    providers: ["sso", "providers"] as EntryKey,
   },
   settings: ["settings"] as EntryKey,
   signingKeys: ["signing-keys"] as EntryKey,

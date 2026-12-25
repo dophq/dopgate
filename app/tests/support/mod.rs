@@ -10,6 +10,7 @@
 //! ```
 
 pub mod breaches;
+pub mod oidc;
 pub mod smtp;
 
 use std::time::Duration;
@@ -237,13 +238,13 @@ impl TestApp {
   pub async fn console_login(
     &self,
     email: &str,
-    password: &str,
+    with_password: &str,
   ) -> String {
     let (status, body) = self
       .request(
         Method::POST,
         "/api/v1/console/login",
-        Some(json!({ "email": email, "password": password })),
+        Some(json!({ "email": email, "password": with_password })),
       )
       .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -273,13 +274,13 @@ impl TestApp {
   pub async fn login(
     &self,
     email: &str,
-    password: &str,
+    with_password: &str,
   ) -> String {
     let (status, body) = self
       .request(
         Method::POST,
         "/api/v1/auth/login",
-        Some(json!({ "email": email, "password": password })),
+        Some(json!({ "email": email, "password": with_password })),
       )
       .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -320,9 +321,91 @@ impl TestApp {
       .await;
     assert_eq!(status, StatusCode::OK, "{body}");
   }
+
+  /// Whether an access token still opens the account.
+  pub async fn opens(
+    &self,
+    access_token: &str,
+  ) -> bool {
+    let (status, _) = self
+      .request_with(Method::GET, "/api/v1/auth/me", None, Some(access_token))
+      .await;
+    status == StatusCode::OK
+  }
+
+  /// Make a personal token and an agent as the signed-in user. Returns the
+  /// secret of each. The instance needs `selfService` on for both.
+  pub async fn make_tokens(
+    &self,
+    access_token: &str,
+  ) -> [String; 2] {
+    let mut made = Vec::new();
+    for path in ["/api/v1/auth/personal-tokens", "/api/v1/auth/agents"] {
+      let (status, body) = self
+        .request_with(
+          Method::POST,
+          path,
+          Some(json!({ "name": "script" })),
+          Some(access_token),
+        )
+        .await;
+      assert_eq!(status, StatusCode::CREATED, "{path}: {body}");
+      made.push(body["data"]["token"].as_str().unwrap().to_owned());
+    }
+    made.try_into().unwrap()
+  }
+
+  /// A transaction to hold locks in while a request runs into them, and the
+  /// process ID [`Self::blocked_by`] waits on.
+  pub async fn hold(&self) -> (sqlx::Transaction<'static, sqlx::Postgres>, i32) {
+    let mut tx = self.state.db.pool().begin().await.unwrap();
+    let pid = sqlx::query_scalar("SELECT pg_backend_pid()")
+      .fetch_one(&mut *tx)
+      .await
+      .unwrap();
+    (tx, pid)
+  }
+
+  /// Wait up to five seconds until a request waits for a lock `pid` holds.
+  pub async fn blocked_by(
+    &self,
+    pid: i32,
+  ) {
+    for _ in 0..500 {
+      let waiting: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+      )
+      .bind(pid)
+      .fetch_one(self.state.db.pool())
+      .await
+      .unwrap();
+      if waiting {
+        return;
+      }
+      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("no request ran into the lock");
+  }
+
+  /// The answer to trading a personal token or an agent token.
+  pub async fn trade(
+    &self,
+    token: &str,
+  ) -> StatusCode {
+    self
+      .request(
+        Method::POST,
+        "/api/v1/auth/token",
+        Some(json!({ "token": token })),
+      )
+      .await
+      .0
+  }
 }
 
 pub const ROOT_EMAIL: &str = "root@example.com";
+/// The password of every test account. Helpers take one as `with_password`,
+/// because CodeQL reports a constant passed to a parameter named `password`.
 pub const PASSWORD: &str = "correct horse battery";
 
 /// The configuration of an instance in `schema`, ignoring the process

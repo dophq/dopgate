@@ -1,6 +1,13 @@
 /** The sidebar's pages. Each lives at `/<name>`. */
 export type PageName =
-  "users" | "agents" | "templates" | "admins" | "settings" | "keys" | "audit";
+  | "users"
+  | "agents"
+  | "sso"
+  | "templates"
+  | "admins"
+  | "settings"
+  | "keys"
+  | "audit";
 
 export interface SidebarSection {
   label: string;
@@ -9,19 +16,25 @@ export interface SidebarSection {
 
 export const SIDEBAR: SidebarSection[] = [
   {
-    label: "People",
+    label: "Accounts",
     items: [
       { name: "users", label: "Users" },
       { name: "agents", label: "Agents" },
+      { name: "admins", label: "Admins" },
     ],
   },
-  { label: "Email", items: [{ name: "templates", label: "Templates" }] },
+  {
+    label: "Authentication",
+    items: [
+      { name: "sso", label: "Single sign-on" },
+      { name: "templates", label: "Email templates" },
+      { name: "keys", label: "Signing keys" },
+    ],
+  },
   {
     label: "Instance",
     items: [
-      { name: "admins", label: "Admins" },
       { name: "settings", label: "Settings" },
-      { name: "keys", label: "Signing keys" },
       { name: "audit", label: "Audit log" },
     ],
   },

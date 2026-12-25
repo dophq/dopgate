@@ -4,6 +4,7 @@ import {
   BotIcon,
   HistoryIcon,
   KeyIcon,
+  LogInIcon,
   MailIcon,
   ShieldIcon,
   SlidersHorizontalIcon,
@@ -30,6 +31,7 @@ const emit = defineEmits<{ "sign-out": [] }>();
 const icons: Record<PageName, Component> = {
   users: UsersIcon,
   agents: BotIcon,
+  sso: LogInIcon,
   templates: MailIcon,
   admins: ShieldIcon,
   settings: SlidersHorizontalIcon,
@@ -40,14 +42,14 @@ const icons: Record<PageName, Component> = {
 
 <template>
   <nav
-    class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-1"
+    class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-1 pt-4 lg:pt-1"
     aria-label="Primary">
     <section
       v-for="section in sections"
       :key="section.label"
-      class="flex flex-col gap-0.5 py-2"
+      class="flex flex-col gap-0.5"
       :aria-label="section.label">
-      <p class="px-2.5 py-1 text-sm font-medium leading-5 text-ink-faint">
+      <p class="px-2.5 pb-1.5 text-sm leading-[22px] text-ink-muted">
         {{ section.label }}
       </p>
       <RouterLink
@@ -57,7 +59,7 @@ const icons: Record<PageName, Component> = {
         class="group flex h-[34px] items-center gap-2.5 rounded-control px-2.5 text-sm font-medium leading-5 transition-colors pointer-coarse:min-h-11"
         :class="
           item.name === activePage
-            ? 'bg-accent-soft text-ink-strong'
+            ? 'bg-raised text-ink-strong'
             : 'text-ink hover:bg-raised hover:text-ink-strong'
         "
         :aria-current="item.name === activePage ? 'page' : undefined">
@@ -74,7 +76,7 @@ const icons: Record<PageName, Component> = {
     </section>
   </nav>
 
-  <div class="border-t border-line-soft px-3 pb-3 pt-2">
+  <div class="border-t border-line-soft p-3">
     <AccountMenu
       :email="email"
       :role-name="roleName"

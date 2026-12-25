@@ -154,9 +154,10 @@ test(
       const signup = await app.api.post("/auth/signup", { email, password: PASSWORD }, { record: false });
       expect(signup.status, JSON.stringify(signup.body)).toBe(201);
       const mail = await app.mail.last(email);
-      expect(mail.subject).toBe(`${label}: ${await app.mail.code(email)} confirms ${email}`);
-      expect(mail.text).toContain(`${label} code `);
-      expect(mail.text).toMatch(/lasts \d+ minutes/);
+      // The label can end in six digits, so the code is read from its place in the text.
+      const code = mail.text.match(/ code (\d{6}) lasts \d+ minutes/)?.[1];
+      expect(mail.text).toContain(`${label} code ${code} lasts `);
+      expect(mail.subject).toBe(`${label}: ${code} confirms ${email}`);
     });
     await step("The audit log has email_template.updated", async () => {
       const events = await root.api.get("/admin/audit-events?action=email_template.updated", {
@@ -370,6 +371,49 @@ test(
       await page.getByRole("link", { name: "Email templates", exact: true }).first().click();
       await expect(page).toHaveURL(/\/templates$/);
       expect(prompts).toHaveLength(2);
+    });
+  },
+);
+
+test(
+  "a draft of one template doesn't follow to another",
+  {
+    tag: ["@templates", "@console"],
+    annotation: about(
+      "The browser's history can jump straight from one template's page to another's. That asks first too. Dismissing keeps the page and the draft. Accepting opens the other template with its own text.",
+    ),
+  },
+  async ({ page }) => {
+    const subject = page.getByLabel("Subject");
+    let accept = false;
+    let asked = 0;
+    page.on("dialog", async (dialog) => {
+      asked += 1;
+      if (accept) await dialog.accept();
+      else await dialog.dismiss();
+    });
+    await openAs(page, await app.root(), "/templates/email_change");
+    await seeHeading(page, "Email change");
+    const own = await subject.inputValue();
+    await step("Go to another template and change its subject", async () => {
+      await page.getByRole("link", { name: "Email templates", exact: true }).first().click();
+      await page.getByTestId("templates-list").getByRole("link", { name: /login_code/ }).click();
+      await expect(page).toHaveURL(/\/templates\/login_code$/);
+      await expect(subject).not.toHaveValue(own);
+      await subject.fill("Only for sign-in codes");
+    });
+    await step("Jumping back two pages asks, and dismissing stays", async () => {
+      await page.evaluate(() => history.go(-2));
+      await expect.poll(() => asked).toBe(1);
+      await expect(page).toHaveURL(/\/templates\/login_code$/);
+      await expect(subject).toHaveValue("Only for sign-in codes");
+    });
+    await step("Accepting shows the first template's own subject", async () => {
+      accept = true;
+      await page.evaluate(() => history.go(-2));
+      await expect(page).toHaveURL(/\/templates\/email_change$/);
+      await expect(subject).toHaveValue(own);
+      expect(asked).toBe(2);
     });
   },
 );

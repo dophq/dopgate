@@ -92,11 +92,69 @@ export interface AgentWithToken {
 export interface Session {
   id: string;
   method: "password" | "otp" | "sso";
+  /** The button label of an `sso` session's provider while it exists. */
+  provider: string | null;
   ipAddress: string | null;
   userAgent: string | null;
   createdAt: string;
   lastUsedAt: string;
   current: boolean;
+}
+
+/** `github` providers have a fixed issuer, so nobody types one. */
+export type SsoProtocol = "oidc" | "github";
+
+/** A provider to pick from, such as Google or Keycloak. */
+export interface SsoPreset {
+  id: string;
+  label: string;
+  buttonLabel: string;
+  /** An example to show in the field. For Google and GitHub, the real one. */
+  issuer: string;
+  hint: string;
+  protocol: SsoProtocol;
+}
+
+/** A single sign-on provider. The client secret is never returned. */
+export interface SsoProvider {
+  id: string;
+  preset: string;
+  protocol: SsoProtocol;
+  displayName: string;
+  issuer: string;
+  clientId: string;
+  enabled: boolean;
+  /** Make an account for someone who signs in for the first time. */
+  allowSignup: boolean;
+  /** Empty lets in any email. */
+  allowedDomains: string[];
+  /** When a test sign-in last passed. A failed one leaves it as it was. */
+  testedAt: string | null;
+  testedEmail: string | null;
+  /** False when DOPGATE_SERVICE_KEY can't decrypt the saved secret. */
+  secretReadable: boolean;
+  linkedAccounts: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A provider account that a user can sign in with. */
+export interface SsoIdentity {
+  id: string;
+  provider: Pick<SsoProvider, "id" | "displayName" | "preset">;
+  /** The email at the provider, which can differ from the account's. */
+  email: string | null;
+  linkedAt: string;
+  lastSignInAt: string | null;
+}
+
+export interface SsoProviderList {
+  callbackUrl: string;
+  /** False until DOPGATE_SERVICE_KEY is set, which encrypts secrets. */
+  canStoreSecrets: boolean;
+  /** False while the public URL is plain HTTP and not this machine. */
+  publicUrlSecure: boolean;
+  providers: SsoProvider[];
 }
 
 export type CodePurpose = "login" | "email_change";
