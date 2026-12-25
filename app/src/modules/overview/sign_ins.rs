@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use axum::http::StatusCode;
 use chrono::{DateTime, Days, Months, NaiveDate, Utc};
 
 use super::{
@@ -12,8 +13,53 @@ use super::{
   repository::{self, GroupedBy, SignInGroup},
 };
 use crate::{
-  constants::errors::TIME_ZONE_INVALID, http::HttpError, services::audit_chain, state::AppState,
+  constants::errors::{COUNT_TIMED_OUT, TIME_ZONE_INVALID},
+  http::HttpError,
+  services::{audit_chain, counting::Count, db::DbClient},
+  state::AppState,
 };
+
+/// What Postgres answers when it ends a statement that ran too long.
+const QUERY_CANCELED: &str = "57014";
+
+enum CountError {
+  UnknownTimeZone,
+  Database(sqlx::Error),
+}
+
+impl From<sqlx::Error> for CountError {
+  fn from(error: sqlx::Error) -> Self {
+    Self::Database(error)
+  }
+}
+
+impl From<CountError> for HttpError {
+  fn from(error: CountError) -> Self {
+    match error {
+      CountError::UnknownTimeZone => Self::bad_request(
+        TIME_ZONE_INVALID,
+        "Unknown time zone. Use a name such as Asia/Jakarta.",
+      ),
+      CountError::Database(error)
+        if error
+          .as_database_error()
+          .and_then(|error| error.code())
+          .is_some_and(|code| code == QUERY_CANCELED) =>
+      {
+        timed_out()
+      }
+      CountError::Database(error) => error.into(),
+    }
+  }
+}
+
+fn timed_out() -> HttpError {
+  HttpError::new(
+    StatusCode::SERVICE_UNAVAILABLE,
+    COUNT_TIMED_OUT,
+    "Counting these sign-ins took too long. Try again, or pick a shorter range.",
+  )
+}
 
 impl Range {
   /// How many bars a range has, and what each one covers.
@@ -57,13 +103,38 @@ pub async fn sign_ins(
   query: SignInsQuery,
   now: DateTime<Utc>,
 ) -> Result<SignIns, HttpError> {
-  let time_zone = query.tz.as_deref().unwrap_or("UTC");
-  let (count, unit) = query.range.bars();
-  let mut connection = state.db.pool().acquire().await?;
-
-  let bounds = repository::bounds(&mut connection, now, unit.as_str(), count, time_zone)
+  let running = state.counting.start().await.ok_or_else(timed_out)?;
+  let db = state.db.clone();
+  // Postgres works on after a browser gives up on a request. On its own
+  // task the count keeps its slot until the query is really over.
+  let counted = tokio::spawn(async move { count(&db, &running, query, now).await })
     .await
-    .map_err(unknown_time_zone)?;
+    .map_err(|error| {
+      tracing::error!(%error, "a sign-in count stopped");
+      HttpError::internal()
+    })?;
+  Ok(counted?)
+}
+
+async fn count(
+  db: &DbClient,
+  running: &Count,
+  query: SignInsQuery,
+  now: DateTime<Utc>,
+) -> Result<SignIns, CountError> {
+  let time_zone = query.tz.as_deref().unwrap_or("UTC");
+  // Postgres can't take a NUL in a text value.
+  if time_zone.contains('\0') {
+    return Err(CountError::UnknownTimeZone);
+  }
+  let (count, unit) = query.range.bars();
+  let mut connection = db.pool().begin().await?;
+  running.limit_statements(&mut connection).await?;
+  if !repository::is_time_zone(&mut connection, time_zone).await? {
+    return Err(CountError::UnknownTimeZone);
+  }
+
+  let bounds = repository::bounds(&mut connection, now, unit.as_str(), count, time_zone).await?;
   let groups = repository::sign_in_groups(
     &mut connection,
     bounds.starts_at,
@@ -75,14 +146,17 @@ pub async fn sign_ins(
   let records_from = repository::oldest_record(&mut connection).await?;
   let previous_starts = audit_chain::timestamp(bounds.previous_starts_at);
   let previous = match &records_from {
-    Some(oldest) if *oldest <= previous_starts => Some(
-      repository::sign_in_totals(
-        &mut connection,
-        bounds.previous_starts_at,
-        bounds.previous_ends_at,
+    Some(oldest) if *oldest <= previous_starts => {
+      running.limit_statements(&mut connection).await?;
+      Some(
+        repository::sign_in_totals(
+          &mut connection,
+          bounds.previous_starts_at,
+          bounds.previous_ends_at,
+        )
+        .await?,
       )
-      .await?,
-    ),
+    }
     _ => None,
   };
   let providers = repository::providers(&mut connection).await?;
@@ -201,21 +275,4 @@ fn hours(groups: &[SignInGroup]) -> Vec<HourCount> {
       failed,
     })
     .collect()
-}
-
-/// The zone is the only value in the bounds query that comes from outside,
-/// so a data error (class 22) means Postgres can't use it.
-fn unknown_time_zone(error: sqlx::Error) -> HttpError {
-  let refused = error
-    .as_database_error()
-    .and_then(|error| error.code())
-    .is_some_and(|code| code.starts_with("22"));
-  if refused {
-    HttpError::bad_request(
-      TIME_ZONE_INVALID,
-      "Unknown time zone. Use a name such as Asia/Jakarta.",
-    )
-  } else {
-    error.into()
-  }
 }

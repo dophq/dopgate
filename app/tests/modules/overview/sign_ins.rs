@@ -1,11 +1,17 @@
 //! Counting sign-ins over a range.
 
-use app::modules::overview::{
-  model::{
-    BarUnit, HourCount, MethodProvider, Range, SignInBar, SignInTotals, SignIns, SignInsQuery,
+use std::time::Duration;
+
+use app::{
+  modules::overview::{
+    model::{
+      BarUnit, HourCount, MethodProvider, Range, SignInBar, SignInTotals, SignIns, SignInsQuery,
+    },
+    sign_ins,
   },
-  sign_ins,
+  services::counting::Counting,
 };
+use tokio::time::timeout;
 
 use super::*;
 
@@ -21,11 +27,20 @@ async fn counted(
   range: Range,
   tz: Option<&str>,
 ) -> SignIns {
+  counted_at(app, range, tz, NOW).await
+}
+
+async fn counted_at(
+  app: &TestApp,
+  range: Range,
+  tz: Option<&str>,
+  now: &str,
+) -> SignIns {
   let query = SignInsQuery {
     range,
     tz: tz.map(Into::into),
   };
-  sign_ins::sign_ins(&app.state, query, at(NOW))
+  sign_ins::sign_ins(&app.state, query, at(now))
     .await
     .unwrap()
 }
@@ -187,6 +202,23 @@ async fn a_range_starts_at_midnight_in_the_time_zone_asked_for() {
   );
 }
 
+/// New York set its clocks back on November 1, 2026. Counting 24 hours a
+/// day would start the range at 05:00 UTC.
+#[tokio::test]
+async fn a_range_across_a_clock_change_still_starts_at_midnight() {
+  let app = TestApp::new().await;
+  signed_in(&app, "2026-10-29T03:59:00Z", password()).await;
+  signed_in(&app, "2026-10-29T04:00:00Z", password()).await;
+  let counts = counted_at(
+    &app,
+    Range::Week,
+    Some("America/New_York"),
+    "2026-11-04T15:00:00Z",
+  )
+  .await;
+  assert_eq!(busy(&counts), [("2026-10-29".into(), 1, 0)]);
+}
+
 #[tokio::test]
 async fn giving_up_at_the_provider_is_not_a_failure() {
   let app = TestApp::new().await;
@@ -194,13 +226,14 @@ async fn giving_up_at_the_provider_is_not_a_failure() {
     "password",
     "locked",
     "account_not_found",
+    "browser_mismatch",
     "cancelled",
     "expired",
   ] {
     failed(&app, "2026-12-23T12:00:00Z", reason).await;
   }
   let counts = counted(&app, Range::Week, None).await;
-  assert_eq!((counts.signed_in, counts.failed), (0, 3));
+  assert_eq!((counts.signed_in, counts.failed), (0, 4));
 }
 
 #[tokio::test]
@@ -235,6 +268,25 @@ async fn the_week_before_stops_at_the_same_time_of_day() {
     counted(&app, Range::Week, None).await.previous,
     Some(SignInTotals {
       signed_in: 2,
+      failed: 1,
+    })
+  );
+}
+
+/// Midnight in Jakarta is 17:00 UTC the day before.
+#[tokio::test]
+async fn the_week_before_starts_at_midnight_in_the_time_zone_asked_for() {
+  let app = TestApp::new().await;
+  signed_in(&app, "2026-12-10T16:59:00Z", password()).await;
+  signed_in(&app, "2026-12-10T17:00:00Z", password()).await;
+  failed(&app, "2026-12-17T09:59:00Z", "password").await;
+  failed(&app, "2026-12-17T10:00:00Z", "password").await;
+  assert_eq!(
+    counted(&app, Range::Week, Some("Asia/Jakarta"))
+      .await
+      .previous,
+    Some(SignInTotals {
+      signed_in: 1,
       failed: 1,
     })
   );
@@ -379,6 +431,10 @@ async fn an_unknown_range_or_time_zone_is_refused() {
     ("tz=Mars/Olympus", "TIME_ZONE_INVALID"),
     ("tz=%00", "TIME_ZONE_INVALID"),
     ("tz=", "TIME_ZONE_INVALID"),
+    // Postgres would take these, as offsets west of UTC.
+    ("tz=%2B07:00", "TIME_ZONE_INVALID"),
+    ("tz=UTC%2B7", "TIME_ZONE_INVALID"),
+    ("tz=Mars/Olympus5", "TIME_ZONE_INVALID"),
     ("range=8d", "REQUEST_INVALID"),
   ] {
     let path = format!("/api/v1/admin/overview/sign-ins?{query}");
@@ -405,4 +461,81 @@ async fn the_range_is_a_week_unless_asked_otherwise() {
   assert_eq!(status, StatusCode::OK, "{body}");
   assert_eq!(body["data"]["unit"], "day");
   assert_eq!(body["data"]["bars"].as_array().unwrap().len(), 7);
+}
+
+/// Locks the audit log, so that counting it can't get anywhere. Returns the
+/// lock and the ID of the backend that holds it.
+async fn lock_audit_log(app: &TestApp) -> (sqlx::Transaction<'static, sqlx::Postgres>, i32) {
+  let mut lock = app.state.db.pool().begin().await.unwrap();
+  sqlx::query("LOCK TABLE audit_events IN ACCESS EXCLUSIVE MODE")
+    .execute(&mut *lock)
+    .await
+    .unwrap();
+  let backend = sqlx::query_scalar("SELECT pg_backend_pid()")
+    .fetch_one(&mut *lock)
+    .await
+    .unwrap();
+  (lock, backend)
+}
+
+fn a_week() -> SignInsQuery {
+  SignInsQuery {
+    range: Range::Week,
+    tz: None,
+  }
+}
+
+#[tokio::test]
+async fn a_count_that_takes_too_long_ends_with_an_error() {
+  let mut app = TestApp::new().await;
+  app.state.counting = Counting::new(1, Duration::from_millis(300));
+  let (lock, _) = lock_audit_log(&app).await;
+  let counting = sign_ins::sign_ins(&app.state, a_week(), at(NOW));
+  let error = timeout(Duration::from_secs(5), counting)
+    .await
+    .expect("the count outlived its limit")
+    .unwrap_err();
+  let reply = axum::response::IntoResponse::into_response(error);
+  assert_eq!(reply.status(), StatusCode::SERVICE_UNAVAILABLE);
+  drop(lock);
+}
+
+#[tokio::test]
+async fn the_time_limit_of_a_count_does_not_stay_on_its_connection() {
+  let app = TestApp::new().await;
+  counted(&app, Range::Week, None).await;
+  let pool = app.state.db.pool();
+  let mut connections = Vec::new();
+  for _ in 0..pool.size() {
+    let mut connection = pool.acquire().await.unwrap();
+    let limit: String = sqlx::query_scalar("SHOW statement_timeout")
+      .fetch_one(&mut *connection)
+      .await
+      .unwrap();
+    assert_eq!(limit, "0");
+    connections.push(connection);
+  }
+}
+
+/// Postgres works on after a browser gives up, so a count nobody waits for
+/// still takes up a slot.
+#[tokio::test]
+async fn an_abandoned_count_keeps_its_slot_until_the_query_ends() {
+  let mut app = TestApp::new().await;
+  app.state.counting = Counting::new(1, Duration::from_secs(10));
+  let (mut lock, backend) = lock_audit_log(&app).await;
+  for _ in 0..2 {
+    let counting = sign_ins::sign_ins(&app.state, a_week(), at(NOW));
+    let gave_up = timeout(Duration::from_millis(500), counting).await;
+    assert!(gave_up.is_err(), "the count ended while the log was locked");
+  }
+  let waiting: i64 = sqlx::query_scalar(
+    "SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
+  )
+  .bind(backend)
+  .fetch_one(&mut *lock)
+  .await
+  .unwrap();
+  assert_eq!(waiting, 1);
+  drop(lock);
 }

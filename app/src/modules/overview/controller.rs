@@ -49,6 +49,7 @@ pub async fn overview(
     (status = 400, description = "The range or the time zone is unknown", body = crate::http::ErrorBody),
     (status = 401, description = "Authentication is required", body = crate::http::ErrorBody),
     (status = 403, description = "Only root and admins may read the overview", body = crate::http::ErrorBody),
+    (status = 503, description = "Counting took too long", body = crate::http::ErrorBody),
   ),
 )]
 pub async fn sign_ins(

@@ -12,6 +12,7 @@ pub const BACKEND_KEY_INVALID: &str = "BACKEND_KEY_INVALID";
 pub const CAPABILITIES_INVALID: &str = "CAPABILITIES_INVALID";
 pub const CODE_EXPIRED: &str = "CODE_EXPIRED";
 pub const CODE_INVALID: &str = "CODE_INVALID";
+pub const COUNT_TIMED_OUT: &str = "COUNT_TIMED_OUT";
 pub const EMAIL_INVALID: &str = "EMAIL_INVALID";
 pub const EMAIL_NOT_VERIFIED: &str = "EMAIL_NOT_VERIFIED";
 pub const EMAIL_TAKEN: &str = "EMAIL_TAKEN";
