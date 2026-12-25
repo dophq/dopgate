@@ -3,8 +3,10 @@ import { signInsFixture } from "~/tests/fixtures";
 import {
   axisTop,
   chartBars,
+  coveredDays,
   methodShares,
   percentOf,
+  reasonShares,
   recordsNote,
   standoutFailure,
 } from "./signIns";
@@ -12,6 +14,7 @@ import {
 /** Bars for a run of days from December 1, with these many failures. */
 function barsWith(failed: number[], recordsFrom = "2026-01-05T10:00:00Z") {
   return chartBars("30d", {
+    unit: "day",
     bars: failed.map((count, index) => ({
       start: `2026-12-${String(index + 1).padStart(2, "0")}`,
       signedIn: 10,
@@ -20,6 +23,21 @@ function barsWith(failed: number[], recordsFrom = "2026-01-05T10:00:00Z") {
     recordsFrom,
   });
 }
+
+/** Empty bars starting on these days. */
+const barsFrom = (starts: string[]) =>
+  starts.map((start) => ({ start, signedIn: 0, failed: 0 }));
+
+/** The Mondays of the weeks up to the one of December 21, 2026. */
+const mondays = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    new Date(Date.UTC(2026, 11, 21 - 7 * (count - 1 - index)))
+      .toISOString()
+      .slice(0, 10),
+  );
+
+const RECORDS = "2025-01-05T10:00:00Z";
+const christmasEve = new Date(2026, 11, 24, 10);
 
 /** An instant on a day in the test's own time zone. */
 const localTime = (month: number, day: number, hour: number) =>
@@ -39,20 +57,96 @@ describe("chartBars", () => {
     ]);
   });
 
-  it("labels every sixth of 30 days, and every twelfth on phones", () => {
+  it("labels a few of 30 days and always today, with fewer on phones", () => {
     const bars = barsWith(Array.from({ length: 30 }, () => 0));
-    const labelled = bars.filter((bar) => bar.label);
-    expect(labelled.map((bar) => bar.label)).toEqual([
+    expect(bars.map((bar) => bar.label).filter(Boolean)).toEqual([
       "Dec 1",
       "Dec 7",
       "Dec 13",
       "Dec 19",
       "Dec 25",
+      "Today",
     ]);
-    expect(
-      labelled.filter((bar) => !bar.wideOnly).map((bar) => bar.label),
-    ).toEqual(["Dec 1", "Dec 13", "Dec 25"]);
+    expect(bars.map((bar) => bar.narrowLabel).filter(Boolean)).toEqual([
+      "Dec 1",
+      "Dec 11",
+      "Dec 21",
+      "Now",
+    ]);
   });
+
+  it("leaves out a label that would touch the newest one", () => {
+    const bars = chartBars("6m", {
+      unit: "week",
+      bars: barsFrom(mondays(26)),
+      recordsFrom: RECORDS,
+    });
+    expect(bars.map((bar) => bar.label).filter(Boolean)).toEqual([
+      "Jun 29",
+      "Jul 27",
+      "Aug 24",
+      "Sep 21",
+      "Oct 19",
+      "Nov 16",
+      "This week",
+    ]);
+  });
+
+  it("calls the newest month by its name", () => {
+    const bars = chartBars("12m", {
+      unit: "month",
+      bars: barsFrom(["2026-11-01", "2026-12-01"]),
+      recordsFrom: RECORDS,
+    });
+    expect(bars.map((bar) => bar.label)).toEqual(["Nov", "Dec"]);
+  });
+
+  it.each([
+    ["within a month", "2026-10-12", "October 12 to 18"],
+    ["across two months", "2026-09-28", "September 28 to October 4"],
+    ["still running", "2026-12-21", "December 21 to 24"],
+  ])("names the days of a week %s", (_, start, title) => {
+    const [bar] = chartBars(
+      "3m",
+      { unit: "week", bars: barsFrom([start]), recordsFrom: RECORDS },
+      christmasEve,
+    );
+    expect(bar?.title).toBe(title);
+  });
+
+  it("names a week that started today by that one day", () => {
+    const [bar] = chartBars(
+      "3m",
+      {
+        unit: "week",
+        bars: barsFrom(["2026-12-21"]),
+        recordsFrom: RECORDS,
+      },
+      new Date(2026, 11, 21, 9),
+    );
+    expect(bar?.title).toBe("December 21");
+  });
+
+  it.each([
+    ["week", "3m", ["2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"]],
+    ["month", "12m", ["2026-10-01", "2026-11-01", "2026-12-01", "2027-01-01"]],
+  ] as const)(
+    "shows a %s that the records start in as partial",
+    (unit, range, starts) => {
+      const bars = chartBars(range, {
+        unit,
+        bars: barsFrom([...starts]),
+        recordsFrom: localTime(11, 19, 9),
+      });
+      expect(
+        bars.slice(0, 3).map(({ recorded, partial }) => [recorded, partial]),
+      ).toEqual([
+        [false, false],
+        [true, true],
+        [true, false],
+      ]);
+    },
+  );
 
   it("marks only today as unfinished when the records go back far enough", () => {
     const bars = chartBars("7d", signInsFixture());
@@ -82,6 +176,22 @@ describe("chartBars", () => {
   });
 });
 
+describe("coveredDays", () => {
+  it("runs from the first bar to today", () => {
+    const bars = barsFrom(mondays(13));
+    expect(coveredDays({ unit: "week", bars }, christmasEve)).toBe(
+      "September 28 to December 24, by week",
+    );
+  });
+
+  it("adds the years when it starts in another one", () => {
+    const bars = barsFrom(["2026-02-01", "2027-01-01"]);
+    expect(coveredDays({ unit: "month", bars }, new Date(2027, 0, 5))).toBe(
+      "February 1, 2026 to January 5, 2027, by month",
+    );
+  });
+});
+
 describe("axisTop", () => {
   it.each([
     [0, 2],
@@ -90,6 +200,7 @@ describe("axisTop", () => {
     [9, 10],
     [10, 10],
     [11, 20],
+    [12_400, 15_000],
     [71, 80],
     [604, 800],
     [3200, 4000],
@@ -162,5 +273,36 @@ describe("methodShares", () => {
       "Email code",
       "Removed provider",
     ]);
+  });
+});
+
+describe("reasonShares", () => {
+  const reason = (name: string, count: number) => ({ reason: name, count });
+
+  it("adds up what comes after the five most common reasons", () => {
+    const shares = reasonShares([
+      reason("password", 656),
+      reason("locked", 203),
+      reason("account_not_found", 52),
+      reason("domain_not_allowed", 41),
+      reason("provider_unavailable", 26),
+      reason("email_unverified", 9),
+      reason("failed", 3),
+    ]);
+    expect(shares.slice(4).map(({ label, count }) => [label, count])).toEqual([
+      ["Single sign-on: provider unavailable", 26],
+      ["Other reasons", 12],
+    ]);
+  });
+
+  it("leaves Other reasons out when there are only five", () => {
+    const five = ["password", "locked", "failed", "a", "b"];
+    expect(reasonShares(five.map((name) => reason(name, 1)))).toHaveLength(5);
+  });
+
+  it("still names a reason a newer server sends", () => {
+    expect(reasonShares([reason("group_not_allowed", 1)])[0]?.label).toBe(
+      "Single sign-on: group not allowed",
+    );
   });
 });

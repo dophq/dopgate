@@ -75,11 +75,14 @@ describe("useSignInsController", () => {
     const c = await mounted();
     c.range.value = "30d";
     await settle();
-    expect(c.signIns.value?.empty).toBe("No sign-ins in the last 30 days.");
+    expect([c.signIns.value?.empty, c.signIns.value?.during]).toEqual([
+      true,
+      "in the last 30 days",
+    ]);
   });
 
   it("still shows the chart when every try failed", async () => {
     fetchSignIns.mockResolvedValue(signInsFixture({ signedIn: 0, failed: 4 }));
-    expect((await mounted()).signIns.value?.empty).toBeNull();
+    expect((await mounted()).signIns.value?.empty).toBe(false);
   });
 });

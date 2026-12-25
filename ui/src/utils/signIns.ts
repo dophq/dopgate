@@ -1,4 +1,9 @@
-import type { SignInMethodCount, SignInRange, SignIns } from "~/services/types";
+import type {
+  SignInMethodCount,
+  SignInRange,
+  SignInReasonCount,
+  SignIns,
+} from "~/services/types";
 import { formatSignInMethod } from "./format";
 
 /** One bar of the sign-ins chart, ready to draw. */
@@ -6,9 +11,9 @@ export interface ChartBar {
   key: string;
   /** Under the axis. Empty where a label would touch its neighbour. */
   label: string;
-  /** The label is left out on phones, where fewer fit. */
-  wideOnly: boolean;
-  /** The bar's full date, for the tooltip and the table. */
+  /** The same on phones, where fewer labels fit. */
+  narrowLabel: string;
+  /** The dates the bar covers, for the tooltip and the table. */
   title: string;
   signedIn: number;
   failed: number;
@@ -27,23 +32,33 @@ export interface Share {
 export const RANGE_LABELS: Record<SignInRange, string> = {
   "7d": "7 days",
   "30d": "30 days",
+  "3m": "3 months",
+  "6m": "6 months",
+  "12m": "12 months",
 };
 
-const BEFORE: Record<SignInRange, string> = {
-  "7d": "the week before",
-  "30d": "the 30 days before",
-};
+/** Ranges as choices for a DgSegment. */
+export function rangeOptions(...ranges: SignInRange[]) {
+  return ranges.map((value) => ({ value, label: RANGE_LABELS[value] }));
+}
 
-/** What the numbers of the time before are called. */
+/** What the numbers of the time before a range are called. */
 export function previousLabel(range: SignInRange): string {
-  return BEFORE[range];
+  return range === "7d"
+    ? "the week before"
+    : `the ${RANGE_LABELS[range]} before`;
 }
 
 /** One label every this many bars: on wide screens, and on phones. */
 const LABEL_EVERY: Record<SignInRange, [wide: number, narrow: number]> = {
   "7d": [1, 1],
-  "30d": [6, 12],
+  "30d": [6, 10],
+  "3m": [2, 6],
+  "6m": [4, 9],
+  "12m": [1, 3],
 };
+
+type Unit = SignIns["unit"];
 
 /** `YYYY-MM-DD` as local midnight. `new Date(day)` would read it as UTC. */
 function localDay(day: string): Date {
@@ -51,55 +66,130 @@ function localDay(day: string): Date {
   return new Date(year, month - 1, date);
 }
 
-function dayAfter(day: Date): Date {
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+/** When the bar after the one starting on `start` begins. */
+function nextStart(start: Date, unit: Unit): Date {
+  const [year, month, day] = [
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate(),
+  ];
+  if (unit === "month") return new Date(year, month + 1, 1);
+  return new Date(year, month, day + (unit === "week" ? 7 : 1));
 }
 
-function axisLabel(range: SignInRange, day: Date, last: boolean): string {
+function monthAndDay(date: Date): string {
+  return date.toLocaleDateString(undefined, { month: "long", day: "numeric" });
+}
+
+function axisLabel(range: SignInRange, unit: Unit, start: Date): string {
   if (range === "7d")
-    return last
-      ? "Today"
-      : day.toLocaleDateString(undefined, { weekday: "short" });
-  return day.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return start.toLocaleDateString(undefined, { weekday: "short" });
+  if (unit === "month")
+    return start.toLocaleDateString(undefined, { month: "short" });
+  return start.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/**
+ * What the newest bar is called on the axis, wide and narrow. A month keeps
+ * its name.
+ */
+const NEWEST: Partial<Record<SignInRange, [wide: string, narrow: string]>> = {
+  "7d": ["Today", "Today"],
+  "30d": ["Today", "Now"],
+  "3m": ["This week", "Now"],
+  "6m": ["This week", "Now"],
+};
+
+/** The dates a bar covers. The week that is still running ends today. */
+function barTitle(start: Date, unit: Unit, now: Date): string {
+  if (unit === "month")
+    return start.toLocaleDateString(undefined, {
+      month: "long",
+      year: "numeric",
+    });
+  if (unit === "day")
+    return start.toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    });
+  const sunday = new Date(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate() + 6,
+  );
+  const end = sunday < now ? sunday : now;
+  if (end.getMonth() !== start.getMonth())
+    return `${monthAndDay(start)} to ${monthAndDay(end)}`;
+  return end.getDate() === start.getDate()
+    ? monthAndDay(start)
+    : `${monthAndDay(start)} to ${end.getDate()}`;
 }
 
 /** The bars of a read, oldest first. */
 export function chartBars(
   range: SignInRange,
-  { bars, recordsFrom }: Pick<SignIns, "bars" | "recordsFrom">,
+  { unit, bars, recordsFrom }: Pick<SignIns, "unit" | "bars" | "recordsFrom">,
+  now = new Date(),
 ): ChartBar[] {
-  const [wide, narrow] = LABEL_EVERY[range];
   const from = recordsFrom === null ? null : new Date(recordsFrom);
+  const newest = bars.length - 1;
   return bars.map((bar, index) => {
     const start = localDay(bar.start);
-    const last = index === bars.length - 1;
-    const recorded = from !== null && from < dayAfter(start);
+    const recorded = from !== null && from < nextStart(start, unit);
+    const [label, narrowLabel] = LABEL_EVERY[range].map((every, width) => {
+      const name = NEWEST[range]?.[width];
+      if (index === newest && name) return name;
+      // The newest bar always has its label, so the one before keeps clear.
+      const shown =
+        index === newest ||
+        (index % every === 0 && newest - index >= every / 2);
+      return shown ? axisLabel(range, unit, start) : "";
+    }) as [string, string];
     return {
       key: bar.start,
-      label: index % wide === 0 ? axisLabel(range, start, last) : "",
-      wideOnly: index % narrow !== 0,
-      title: start.toLocaleDateString(undefined, {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-      }),
+      label,
+      narrowLabel,
+      title: barTitle(start, unit, now),
       signedIn: bar.signedIn,
       failed: bar.failed,
-      partial: last || (recorded && from > start),
+      partial: index === newest || (recorded && from > start),
       recorded,
     };
   });
 }
 
+/** The days a read covers, e.g. "September 28 to December 24, by week". */
+export function coveredDays(
+  { unit, bars }: Pick<SignIns, "unit" | "bars">,
+  now = new Date(),
+): string {
+  const first = bars[0];
+  if (!first) return "";
+  const start = localDay(first.start);
+  const year =
+    start.getFullYear() === now.getFullYear() ? undefined : "numeric";
+  const [from, to] = [start, now].map((date) =>
+    date.toLocaleDateString(undefined, { month: "long", day: "numeric", year }),
+  );
+  return `${from} to ${to}, by ${unit}`;
+}
+
+const AXIS_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10];
+
 /**
- * The top of an axis for values up to `max`: the next 2, 4, 6, 8 or 10
- * times a power of ten, so the line halfway up is a whole number too.
+ * The top of an axis for values up to `max`: the next round number whose
+ * half is a whole number too, because a line runs there.
  */
 export function axisTop(max: number): number {
-  if (max <= 2) return 2;
-  const power = 10 ** Math.floor(Math.log10(max));
-  const step = [1, 2, 4, 6, 8, 10].find((s) => s * power >= max) ?? 10;
-  return step * power === 1 ? 2 : step * power;
+  const power = 10 ** Math.floor(Math.log10(Math.max(max, 1)));
+  const tops = AXIS_STEPS.map((step) => step * power);
+  return (
+    tops.find((top) => top >= max && Number.isInteger(top / 2)) ?? power * 10
+  );
 }
 
 /**
@@ -156,6 +246,34 @@ export function recordsNote(
     year: from.getFullYear() === now.getFullYear() ? undefined : "numeric",
   });
   return `No records before ${day}`;
+}
+
+const REASONS: Record<string, string> = {
+  password: "Wrong password",
+  locked: "Account locked",
+  account_not_found: "Single sign-on: no account",
+  domain_not_allowed: "Single sign-on: domain not allowed",
+  provider_unavailable: "Single sign-on: provider unavailable",
+  account_disabled: "Single sign-on: account turned off",
+  email_unverified: "Single sign-on: email not verified",
+  failed: "Single sign-on: something went wrong",
+};
+
+const REASONS_SHOWN = 5;
+
+/** The five most common reasons, and the rest added up. */
+export function reasonShares(reasons: SignInReasonCount[]): Share[] {
+  const shares = reasons.slice(0, REASONS_SHOWN).map(({ reason, count }) => ({
+    key: reason,
+    label: REASONS[reason] ?? `Single sign-on: ${reason.replaceAll("_", " ")}`,
+    count,
+  }));
+  const rest = reasons
+    .slice(REASONS_SHOWN)
+    .reduce((sum, { count }) => sum + count, 0);
+  return rest === 0
+    ? shares
+    : [...shares, { key: "other", label: "Other reasons", count: rest }];
 }
 
 /** The zone days start in. Some browsers can't tell; then it's UTC. */

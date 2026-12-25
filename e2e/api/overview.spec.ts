@@ -108,11 +108,11 @@ test(
 );
 
 test(
-  "sign-ins and failures are counted per day and per method",
+  "sign-ins and failures are counted per day, method, reason and hour",
   {
     tag: ["@overview"],
     annotation: about(
-      "GET /admin/overview/sign-ins counts users signing in and wrong passwords from the audit log. Days follow the time zone the reader asks for, and an unknown one is refused.",
+      "GET /admin/overview/sign-ins counts users signing in and wrong passwords from the audit log, by day, method, reason and hour of the week. Three months and more count by week or month. Days follow the time zone the reader asks for, and an unknown one is refused.",
     ),
   },
   async () => {
@@ -141,6 +141,13 @@ test(
       expect(after.data.methods).toEqual([
         { method: "password", provider: null, count: after.data.signedIn },
       ]);
+      expect(after.data.reasons).toEqual([{ reason: "password", count: after.data.failed }]);
+    });
+    await step("The hours add up to the same totals", async () => {
+      const total = (field: "signedIn" | "failed") =>
+        after.data.hours.reduce((sum: number, hour: any) => sum + hour[field], 0);
+      expect(total("signedIn")).toBe(after.data.signedIn);
+      expect(total("failed")).toBe(after.data.failed);
     });
     await step("A new server has no week before to compare with", async () => {
       expect(after.data.previous).toBeNull();
@@ -151,6 +158,18 @@ test(
       const month = await signIns("?range=30d&tz=Asia/Jakarta");
       expect(month.status).toBe(200);
       expect(month.data.bars).toHaveLength(30);
+    });
+    await step("Longer ranges count by week or by month", async () => {
+      const units: [string, number, string][] = [];
+      for (const range of ["3m", "6m", "12m"]) {
+        const { data } = await signIns(`?range=${range}`);
+        units.push([data.unit, data.bars.length, range]);
+      }
+      expect(units).toEqual([
+        ["week", 13, "3m"],
+        ["week", 26, "6m"],
+        ["month", 12, "12m"],
+      ]);
     });
     await step("An unknown time zone answers 400", async () => {
       const refused = await signIns("?tz=Mars/Olympus");

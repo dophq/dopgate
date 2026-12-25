@@ -186,13 +186,21 @@ pub enum Range {
   Week,
   #[serde(rename = "30d")]
   Month,
+  #[serde(rename = "3m")]
+  ThreeMonths,
+  #[serde(rename = "6m")]
+  SixMonths,
+  #[serde(rename = "12m")]
+  Year,
 }
 
-/// What one bar covers.
+/// What one bar covers. Weeks start on Monday.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum BarUnit {
   Day,
+  Week,
+  Month,
 }
 
 /// Successful and failed sign-ins of users over a range. Admins signing in
@@ -214,6 +222,11 @@ pub struct SignIns {
   pub records_from: Option<String>,
   /// How people signed in, the most used first.
   pub methods: Vec<MethodCount>,
+  /// Why the failed ones failed, the most common first.
+  pub reasons: Vec<ReasonCount>,
+  /// Sign-ins added up by weekday and hour in the time zone asked for.
+  /// Hours in which nothing happened are left out.
+  pub hours: Vec<HourCount>,
 }
 
 #[derive(Debug, PartialEq, Serialize, ToSchema)]
@@ -249,4 +262,24 @@ pub struct MethodProvider {
   pub id: String,
   pub name: String,
   pub preset: String,
+}
+
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReasonCount {
+  /// `password`, `locked`, or why single sign-on turned someone away, such
+  /// as `account_not_found`.
+  pub reason: String,
+  pub count: i64,
+}
+
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HourCount {
+  /// From 1 for Monday to 7 for Sunday.
+  pub weekday: i32,
+  /// The hour of the day it starts at, from 0 to 23.
+  pub hour: i32,
+  pub signed_in: i64,
+  pub failed: i64,
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ArrowLink from "~/components/app/ArrowLink.vue";
 import PanelCard from "~/components/app/PanelCard.vue";
 import ShareList from "~/components/app/ShareList.vue";
 import SignInBars from "~/components/app/SignInBars.vue";
@@ -8,12 +9,15 @@ import { useSignInsController } from "./SignIns.controller";
 /** SignInsCard — sign-ins per day, and how people sign in. */
 const { range, options, signIns, switching, loadError, reload } =
   useSignInsController();
+
+const allActivity = { label: "All activity", to: { name: "sign-in-activity" } };
 </script>
 
 <template>
   <PanelCard title="Sign-ins" data-testid="sign-ins-card">
     <template #aside>
       <DgSegment v-model="range" :options="options" label="Range" />
+      <ArrowLink class="max-sm:hidden" v-bind="allActivity" />
     </template>
 
     <div
@@ -34,7 +38,7 @@ const { range, options, signIns, switching, loadError, reload } =
     <p
       v-else-if="signIns.empty"
       class="px-4 py-4 text-sm text-ink-muted sm:px-5">
-      {{ signIns.empty }}
+      No sign-ins {{ signIns.during }}.
     </p>
 
     <div
@@ -62,6 +66,10 @@ const { range, options, signIns, switching, loadError, reload } =
           :total="signIns.signedIn"
           data-testid="sign-in-methods" />
       </div>
+    </div>
+
+    <div class="border-t border-line-soft px-4 py-2.5 sm:hidden">
+      <ArrowLink class="w-fit" v-bind="allActivity" />
     </div>
   </PanelCard>
 </template>

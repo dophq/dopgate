@@ -39,7 +39,7 @@ export function fetchOverview(signal?: AbortSignal): Promise<Overview> {
   return api("/admin/overview", { signal });
 }
 
-/** Sign-ins per day over a range. Days start at midnight in `timeZone`. */
+/** Sign-ins over a range. Days start at midnight in `timeZone`. */
 export function fetchSignIns(
   range: SignInRange,
   timeZone: string,

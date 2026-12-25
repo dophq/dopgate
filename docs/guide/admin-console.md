@@ -45,7 +45,7 @@ After that it shows:
 
 - How many users and agents there are, how many users were active in the last 7 days, and how many haven't confirmed their email. A user is active when one of their sessions was used, even if they signed out since.
 - What needs attention, with a link to the page that helps. The table below lists what can show up.
-- Sign-ins and failed tries per day, over 7 or 30 days, next to the same length of time before. Beside them is how people sign in: with a password, an emailed code, or one of your providers. Days start at midnight in your browser's time zone.
+- Sign-ins and failed tries per day, over 7 or 30 days, next to the same length of time before. Beside them is how people sign in: with a password, an emailed code, or one of your providers. Days start at midnight in your browser's time zone. **All activity** opens [Sign-in activity](#sign-in-activity).
 - The latest five changes made by admins, setup, and the command line. Changes your backend makes to users with the service key are left out, because a busy app would push everything else off the list.
 - Up to four agents that are over 30 days old and went unused for the last 30.
 - The Dopgate version, the email server, whether sign-up is open, the age of the signing key, and the number of admins.
@@ -65,6 +65,16 @@ Sign-in numbers come from the audit log, so they go back only as far as [your re
 Behind a proxy that isn't in `DOPGATE_TRUSTED_PROXIES`, every visitor seems to come from the same address. Set it, or a burst of failed sign-ins gets lost among the good ones.
 
 The same numbers are in the API at `GET /api/v1/admin/overview` and `GET /api/v1/admin/overview/sign-ins`. See [the reference](/reference/api#overview).
+
+### Sign-in activity
+
+**All activity** on the Sign-ins panel opens the same counts over 30 days, 3, 6, or 12 months. Three and six months are counted by week, starting on Monday, and twelve by month. The range is part of the address, so you can bookmark it or send the link to another admin.
+
+**Why sign-ins fail** lists the five most common reasons and adds up the rest. The ones that start with **Single sign-on** are explained under [When a sign-in is refused](/guide/single-sign-on#when-a-sign-in-is-refused).
+
+**Busy hours** adds up the range by weekday and hour in your browser's time zone. Lighter squares had more sign-ins. Pick **Failed** to see when tries fail: an attack at night stands out as one bright square, marked **Far above usual**. Point at a square, or move to it with the arrow keys, to see both numbers. With fewer than 50 tries in the range, the page says so instead of drawing the grid.
+
+A long range takes longer to count. In a test on Postgres 14 with 2 million audit records, 30 days took about half a second and 12 months about four seconds.
 
 ## How it keeps you signed in
 

@@ -332,16 +332,37 @@ pub async fn bounds(
 const COUNTED: &str = "(action = 'user.signed_in' OR (action = 'user.sign_in_failed' \
   AND COALESCE(metadata::jsonb->>'reason', '') NOT IN ('cancelled', 'expired')))";
 
-/// Sign-ins that share a bar, an outcome and a method.
+/// What the sign-ins of a [`SignInGroup`] have in common, next to how they
+/// ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum GroupedBy {
+  Bar,
+  Hour,
+  Method,
+  Reason,
+}
+
+/// Sign-ins that share a bar, an hour of the week, a method or a reason.
+/// Every sign-in is in one group of each kind, and only the fields of that
+/// kind are set.
 #[derive(sqlx::FromRow)]
 pub struct SignInGroup {
-  pub bar: NaiveDate,
+  pub grouped_by: GroupedBy,
   pub failed: bool,
+  pub bar: Option<NaiveDate>,
+  /// Monday is 1.
+  pub weekday: Option<i32>,
+  pub hour: Option<i32>,
   pub method: Option<String>,
   pub provider_id: Option<String>,
+  /// Null for successful sign-ins.
+  pub reason: Option<String>,
   pub count: i64,
 }
 
+/// Counts a range by bar, hour, method and reason in one pass, because the
+/// audit log can hold millions of records.
 pub async fn sign_in_groups(
   connection: &mut PgConnection,
   from: DateTime<Utc>,
@@ -350,12 +371,19 @@ pub async fn sign_in_groups(
   time_zone: &str,
 ) -> Result<Vec<SignInGroup>, sqlx::Error> {
   sqlx::query_as(&format!(
-    "SELECT date_trunc($3, created_at::timestamptz AT TIME ZONE $4)::date AS bar, \
-       action = 'user.sign_in_failed' AS failed, \
-       metadata::jsonb->>'method' AS method, \
-       metadata::jsonb->>'providerId' AS provider_id, count(*) AS count \
-     FROM audit_events WHERE created_at >= $1 AND created_at <= $2 AND {COUNTED} \
-     GROUP BY 1, 2, 3, 4"
+    "SELECT CASE WHEN GROUPING(bar) = 0 THEN 'bar' WHEN GROUPING(hour) = 0 THEN 'hour' \
+         WHEN GROUPING(method) = 0 THEN 'method' ELSE 'reason' END AS grouped_by, \
+       failed, bar, weekday, hour, method, provider_id, reason, count(*) AS count \
+     FROM (SELECT failed, date_trunc($3, local)::date AS bar, \
+         extract(isodow FROM local)::int AS weekday, extract(hour FROM local)::int AS hour, \
+         metadata->>'method' AS method, metadata->>'providerId' AS provider_id, \
+         CASE WHEN failed THEN COALESCE(metadata->>'reason', 'failed') END AS reason \
+       FROM (SELECT action = 'user.sign_in_failed' AS failed, metadata::jsonb AS metadata, \
+           created_at::timestamptz AT TIME ZONE $4 AS local \
+         FROM audit_events \
+         WHERE created_at >= $1 AND created_at <= $2 AND {COUNTED}) AS counted) AS cut \
+     GROUP BY GROUPING SETS ((failed, bar), (failed, weekday, hour), \
+       (failed, method, provider_id), (failed, reason))"
   ))
   .bind(audit_chain::timestamp(from))
   .bind(audit_chain::timestamp(to))
