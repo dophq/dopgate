@@ -108,6 +108,8 @@ test(
       await regenerate.focus();
       await page.keyboard.press("Enter");
       const asking = page.getByRole("dialog", { name: `Regenerate the token for ${agent.name}?` });
+      // The dialog takes focus a frame after it opens, which would lose the key.
+      await expect(asking).toBeFocused();
       await asking.getByRole("button", { name: "Regenerate", exact: true }).press("Enter");
       await expect(token).toBeFocused();
     });
