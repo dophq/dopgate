@@ -150,6 +150,7 @@ export function overviewFixture(overrides: Partial<Overview> = {}): Overview {
 /** A week of sign-ins up to Thursday, December 24, with one bad Wednesday. */
 export function signInsFixture(overrides: Partial<SignIns> = {}): SignIns {
   return {
+    unit: "day",
     bars: [
       { start: "2026-12-18", signedIn: 512, failed: 12 },
       { start: "2026-12-19", signedIn: 298, failed: 5 },
@@ -166,6 +167,14 @@ export function signInsFixture(overrides: Partial<SignIns> = {}): SignIns {
     methods: [
       { method: "password", provider: null, count: 1702 },
       { method: "otp", provider: null, count: 841 },
+    ],
+    reasons: [
+      { reason: "password", count: 100 },
+      { reason: "locked", count: 42 },
+    ],
+    hours: [
+      { weekday: 3, hour: 3, signedIn: 0, failed: 64 },
+      { weekday: 3, hour: 10, signedIn: 90, failed: 4 },
     ],
     ...overrides,
   };

@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T extends string">
 /**
- * DgSegment — two or three choices side by side, one of them on, such as
+ * DgSegment — a few choices side by side, one of them on, such as
  * Edit and Preview. It is a radio group: Tab reaches the chosen option and
  * the arrow keys move between them. `block` stretches it to the full
  * width. Presentation-only.
@@ -46,9 +46,9 @@ function move(event: KeyboardEvent, step: number): void {
       :data-value="option.value"
       :aria-checked="option.value === modelValue"
       :tabindex="option.value === modelValue ? 0 : -1"
-      class="h-7 cursor-pointer rounded-[4px] px-3 text-sm transition-colors"
+      class="h-7 cursor-pointer rounded-[4px] text-sm transition-colors"
       :class="[
-        block ? 'flex-1' : '',
+        block ? 'flex-1 px-1' : 'px-3',
         option.value === modelValue
           ? 'bg-raised font-medium text-ink-strong'
           : 'text-ink-muted hover:text-ink-strong',

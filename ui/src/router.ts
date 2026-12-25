@@ -24,6 +24,11 @@ export const router = createRouter({
       component: () => import("~/pages/Dashboard/Dashboard.page.vue"),
     },
     {
+      path: "/dashboard/sign-ins",
+      name: "sign-in-activity",
+      component: () => import("~/pages/SignInActivity/SignInActivity.page.vue"),
+    },
+    {
       path: "/users",
       name: "users",
       component: () => import("~/pages/Users/Users.page.vue"),

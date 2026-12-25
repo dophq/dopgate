@@ -25,6 +25,8 @@ const props = defineProps<{
   before: string;
   /** What one bar covers, e.g. "Day". */
   unit: string;
+  /** Taller plots, for a page of its own. Phones keep the short ones. */
+  tall?: boolean;
 }>();
 
 const signedInTop = computed(() =>
@@ -43,7 +45,7 @@ const plots = computed(() => [
     field: "signedIn" as const,
     label: "Signed in",
     fill: "bg-ink-muted",
-    height: "h-33",
+    height: props.tall ? "h-33 sm:h-50" : "h-33",
     top: signedInTop.value,
     ticks: [signedInTop.value, signedInTop.value / 2, 0],
     total: props.signedIn,
@@ -53,7 +55,7 @@ const plots = computed(() => [
     field: "failed" as const,
     label: "Failed",
     fill: "bg-crit",
-    height: "h-11",
+    height: props.tall ? "h-11 sm:h-16" : "h-11",
     top: failedTop.value,
     ticks: [failedTop.value, 0],
     total: props.failed,
@@ -121,7 +123,9 @@ const tooltipLeft = computed(() => {
             {{ plot.total.toLocaleString() }}
           </span>
           <span v-if="plot.previous !== undefined">
-            {{ plot.previous.toLocaleString() }} {{ before }}
+            {{ plot.previous.toLocaleString() }}
+            <span :class="tall ? 'max-sm:hidden' : ''">{{ before }}</span>
+            <span v-if="tall" class="sm:hidden">before</span>
           </span>
         </p>
 
@@ -193,9 +197,8 @@ const tooltipLeft = computed(() => {
           v-for="bar in bars"
           :key="bar.key"
           class="flex w-0 flex-1 justify-center whitespace-nowrap">
-          <span :class="bar.wideOnly ? 'max-sm:hidden' : ''">
-            {{ bar.label }}
-          </span>
+          <span class="max-sm:hidden">{{ bar.label }}</span>
+          <span class="sm:hidden">{{ bar.narrowLabel }}</span>
         </span>
       </div>
 

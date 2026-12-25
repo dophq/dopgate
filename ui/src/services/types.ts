@@ -371,9 +371,12 @@ export interface Overview {
 }
 
 /** How far back a sign-ins read goes. */
-export type SignInRange = "7d" | "30d";
+export type SignInRange = "7d" | "30d" | "3m" | "6m" | "12m";
 
-/** One day of sign-ins. */
+/** What one bar covers. Weeks start on Monday. */
+export type BarUnit = "day" | "week" | "month";
+
+/** The sign-ins of one day, week or month. */
 export interface SignInBar {
   /** The day it starts on, as `YYYY-MM-DD` in the zone that was asked for. */
   start: string;
@@ -389,7 +392,24 @@ export interface SignInMethodCount {
   count: number;
 }
 
+/** Why sign-ins failed, by the server's code for it. */
+export interface SignInReasonCount {
+  reason: string;
+  count: number;
+}
+
+/** Sign-ins in one hour of the week, added up over the range. */
+export interface SignInHour {
+  /** From 1 for Monday to 7 for Sunday. */
+  weekday: number;
+  /** From 0 to 23. */
+  hour: number;
+  signedIn: number;
+  failed: number;
+}
+
 export interface SignIns {
+  unit: BarUnit;
   bars: SignInBar[];
   signedIn: number;
   failed: number;
@@ -399,6 +419,10 @@ export interface SignIns {
   recordsFrom: string | null;
   /** Most used first. */
   methods: SignInMethodCount[];
+  /** Most common first. */
+  reasons: SignInReasonCount[];
+  /** Hours in which nothing happened are left out. */
+  hours: SignInHour[];
 }
 
 export interface IdleAgent {
