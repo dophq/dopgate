@@ -82,19 +82,28 @@ describe("useAuditController", () => {
     expect(c.hasMore.value).toBe(false);
   });
 
-  it("filters by action and actor and keeps both in the address", async () => {
+  it("filters by action, actor and IP address and keeps them in the page address", async () => {
     const c = await mount();
     c.setAction(" user.deleted ");
     c.actor.value = "root@example.com";
+    c.ipAddress.value = " 203.0.113.50 ";
     await wait(350);
     await settle();
     expect(adminApi.listAuditEvents).toHaveBeenLastCalledWith(
-      { action: "user.deleted", actor: "root@example.com" },
+      {
+        action: "user.deleted",
+        actor: "root@example.com",
+        ipAddress: "203.0.113.50",
+      },
       null,
       expect.any(AbortSignal),
     );
     expect(replace).toHaveBeenLastCalledWith({
-      query: { action: "user.deleted", actor: "root@example.com" },
+      query: {
+        action: "user.deleted",
+        actor: "root@example.com",
+        ipAddress: "203.0.113.50",
+      },
     });
     c.clearFilters();
     await wait(350);
@@ -103,11 +112,12 @@ describe("useAuditController", () => {
   });
 
   it("starts from the filters in the address", async () => {
-    route.query = { actor: "usr_maya" };
+    route.query = { actor: "usr_maya", ipAddress: "203.0.113.50" };
     const c = await mount();
     expect(c.actor.value).toBe("usr_maya");
+    expect(c.filtered.value).toBe(true);
     expect(adminApi.listAuditEvents).toHaveBeenCalledWith(
-      { action: "", actor: "usr_maya" },
+      { action: "", actor: "usr_maya", ipAddress: "203.0.113.50" },
       null,
       expect.any(AbortSignal),
     );

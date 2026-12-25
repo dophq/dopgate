@@ -424,6 +424,7 @@ export interface AuditFilters {
   action: string;
   /** Matches the actor's id or label. */
   actor: string;
+  ipAddress: string;
 }
 
 export function listAuditEvents(
@@ -435,6 +436,7 @@ export function listAuditEvents(
     query: {
       action: filters.action.trim(),
       actor: filters.actor.trim(),
+      ipAddress: filters.ipAddress.trim(),
       cursor,
       limit: PAGE_SIZE,
     },

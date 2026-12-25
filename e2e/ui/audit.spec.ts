@@ -209,6 +209,58 @@ test(
 );
 
 test(
+  "the IP address filter lists what one address did",
+  {
+    tag: ["@audit", "@console"],
+    annotation: about(
+      "Typing an address and pressing Enter keeps only the events from that address and puts it in the page address, so a reload or a link shows the same list. Something that isn't an address says so, and the chip's cross brings everything back.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    const ivy = await app.user("ivy");
+    const filterAddress = async (address: string) => {
+      await page.getByRole("button", { name: "IP address", exact: true }).click();
+      const box = page.getByLabel("Filter by IP address");
+      await box.fill(address);
+      await box.press("Enter");
+    };
+    const clear = page.getByRole("button", { name: "Clear IP address filter" });
+    await step("Ivy's password is wrong once from 203.0.113.50", async () => {
+      const visitor = await app.newApi("ivy-visitor");
+      await visitor.signIn("/auth/login", ivy.email, "wrong wrong wrong", {
+        headers: { "X-Dopgate-Backend-Key": app.serviceKey, "X-Dopgate-Client-IP": "203.0.113.50" },
+        record: false,
+      });
+    });
+    await step("Filter by that address", async () => {
+      await openAs(page, root, "/audit");
+      await expect(entry(page, "admin.signed_in")).toBeVisible();
+      await filterAddress("203.0.113.50");
+      await expect(entries(page)).toHaveCount(1);
+      await expect(entry(page, "user.sign_in_failed")).toContainText(ivy.email);
+    });
+    await step("A reload keeps the filter", async () => {
+      await expect(page).toHaveURL(/\/audit\?ipAddress=203\.0\.113\.50$/);
+      await page.reload();
+      await expect(page.getByTestId("address-filter")).toContainText("203.0.113.50");
+      await expect(entries(page)).toHaveCount(1);
+    });
+    await step("Part of an address says it isn't one", async () => {
+      await clear.click();
+      await filterAddress("203.0.113");
+      await expect(page.getByRole("alert")).toContainText("The IP address is invalid.");
+      await expect(entries(page)).toHaveCount(0);
+    });
+    await step("The cross brings everything back", async () => {
+      await clear.click();
+      await expect(entry(page, "admin.signed_in")).toBeVisible();
+      await expect(page).toHaveURL(/\/audit$/);
+    });
+  },
+);
+
+test(
   "Load more fetches the next page of events",
   {
     tag: ["@audit", "@console"],
