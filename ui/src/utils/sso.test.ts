@@ -66,8 +66,19 @@ describe("testFailure", () => {
     );
   });
 
+  it("names scopes and signing keys only where the provider has them", () => {
+    const github = ssoGuide({ id: "github", label: "", hint: "", issuer: "" });
+    expect(testFailure("failed", google).text).toContain("signing keys");
+    expect(testFailure("failed", github).text).not.toContain("signing keys");
+  });
+
   it("names the claims to add when Microsoft doesn't confirm an email", () => {
-    const microsoft = ssoGuide({ id: "microsoft", label: "", hint: "" });
+    const microsoft = ssoGuide({
+      id: "microsoft",
+      label: "",
+      hint: "",
+      issuer: "",
+    });
     expect(testFailure("email_unverified", microsoft).text).toContain(
       "email and xms_edov",
     );
@@ -105,7 +116,7 @@ describe("issuerProblem", () => {
     " https://id.acme.com/ ",
     "http://127.0.0.1:8080/realms/main",
   ])("takes %j", (typed) => {
-    expect(issuerProblem(typed)).toBeNull();
+    expect(issuerProblem(typed, "https://id.example.com")).toBeNull();
   });
 
   it.each([
@@ -115,8 +126,10 @@ describe("issuerProblem", () => {
     "https://id.acme.com/#main",
     "https://id.acme.com?",
     "https://id.acme.com/#",
-  ])("refuses %j", (typed) => {
-    expect(issuerProblem(typed)).toContain("Enter an https:// address");
+  ])("refuses %j and shows the provider's own example", (typed) => {
+    expect(issuerProblem(typed, "https://<org>.okta.com")).toBe(
+      "Enter an https:// address without a query, such as https://<org>.okta.com.",
+    );
   });
 });
 

@@ -33,7 +33,7 @@ Root and admins add providers in the [console](/guide/admin-console), under **Au
 
 A provider turns on only after a test has passed. **Save without testing** keeps it off for later.
 
-Changing the issuer, client ID or client secret turns the provider off until a new test passes. A new issuer also removes the provider's links, because they belong to other people. A new label, sign-up switch or domain list changes nothing else. The console asks before it saves a change that turns a provider off or removes links.
+Changing the issuer, client ID or client secret turns the provider off. It stays off until a new test passes and you turn it back on. A new issuer also removes the provider's links, because they belong to other people. A new label, sign-up switch or domain list changes nothing else. The console asks before it saves a change that turns a provider off or removes links.
 
 If `DOPGATE_SERVICE_KEY` is replaced or removed, the saved secrets can't be read and sign-ins through the providers stop. With a new key, the provider's page asks for the client secret again. Without a key, it asks you to set one first.
 

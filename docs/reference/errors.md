@@ -60,8 +60,9 @@ Errors that come from the HTTP layer itself, such as malformed JSON, a missing f
 | `SSO_FLOW_EXPIRED` | 400 | A single sign-on callback or ticket Dopgate didn't issue, or one that was used or ran out of time, with no app address to send the browser back to. |
 | `SSO_HANDOFF_INVALID` | 400 | The handoff code at `/auth/sso/exchange` is wrong, used, or expired, or its `codeVerifier` is missing or wrong. |
 | `SSO_IDENTITY_NOT_FOUND` | 404 | No such linked provider on this account. |
+| `SSO_ISSUER_INVALID` | 422 | The issuer is empty, isn't an HTTPS URL, has a query or fragment, or is one the preset refuses, such as Microsoft's `/common/`. |
 | `SSO_NOT_TESTED` | 409 | A provider was turned on before a test sign-in passed, or in the same request that changed its credentials. |
-| `SSO_PROVIDER_INVALID` | 422 | A provider field was refused: an unknown preset, an empty client ID or secret, a button label over 64 characters, an issuer that isn't HTTPS, or a bad allowed domain. |
+| `SSO_PROVIDER_INVALID` | 422 | A provider field was refused: an unknown preset, an empty client ID or secret, a button label over 64 characters, or a bad allowed domain. |
 | `SSO_PROVIDER_NOT_FOUND` | 404 | No such provider, or a sign-in or connect through one that is off. |
 | `SSO_PROVIDER_TAKEN` | 409 | Another provider already uses this issuer and client ID. |
 | `SSO_PUBLIC_URL_INSECURE` | 409 | Turning on or testing a provider while `DOPGATE_PUBLIC_URL` is plain HTTP and not this machine. |

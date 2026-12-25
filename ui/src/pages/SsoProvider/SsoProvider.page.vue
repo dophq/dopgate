@@ -206,6 +206,7 @@ const testLabel = computed(() =>
         <DgAlert v-if="notice" tone="success">{{ notice }}</DgAlert>
         <DgAlert v-if="state === 'on' && justTested" tone="success">
           The test worked. You signed in as {{ provider.testedEmail }}.
+          <template v-if="testerShutOut">{{ shutOutNote }}</template>
         </DgAlert>
         <DgAlert v-if="error">{{ error }}</DgAlert>
         <SsoReadiness
@@ -432,7 +433,7 @@ const testLabel = computed(() =>
                   :saved="saved === 'connection'"
                   :note="
                     state === 'on'
-                      ? `Saving a change here turns ${provider.displayName} off until a new test passes.`
+                      ? `Saving a change here turns ${provider.displayName} off until a new test passes and you turn it back on.`
                       : 'After a change here, run the test again.'
                   "
                   @discard="discardConnection" />

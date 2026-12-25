@@ -30,6 +30,10 @@ export interface SsoGuide {
   detailsNote?: string;
   clientIdHint?: string;
   issuerHint?: string;
+  /** What goes in the blanks of the preset's issuer. The hint shows both. */
+  issuerBlanks?: string;
+  /** What to check when a sign-in fails, if it isn't an OpenID provider. */
+  failedHint?: string;
   /** What to check when it didn't confirm an email, if that isn't obvious. */
   unconfirmedHint?: string;
   /** Who gets in while no domain is listed. */
@@ -77,8 +81,7 @@ const GUIDES: Record<string, SsoGuide> = {
     },
     detailsNote: "The client ID and tenant ID are on the app's Overview page.",
     clientIdHint: "Application (client) ID on the app's Overview page.",
-    issuerHint:
-      "https://login.microsoftonline.com/<tenant-id>/v2.0, with your Directory (tenant) ID.",
+    issuerBlanks: "your Directory (tenant) ID",
     unconfirmedHint:
       "Check that idToken in the app's Manifest lists the optional claims email and xms_edov, and that your tenant owns the email's domain. Then test again.",
     anyone: "anyone in your Entra tenant",
@@ -101,6 +104,7 @@ const GUIDES: Record<string, SsoGuide> = {
     detailsNote:
       "Both are on the OAuth app's page. Generate a client secret there first.",
     clientIdHint: "On the OAuth app's page in GitHub.",
+    failedHint: "Check the client ID and client secret under Connection.",
     anyone: "anyone with a GitHub account",
     logo: GitHubLogo,
   },
@@ -158,8 +162,7 @@ const GUIDES: Record<string, SsoGuide> = {
     },
     detailsNote: "Both are on the app client's page in your user pool.",
     clientIdHint: "On the app client's page in your user pool.",
-    issuerHint:
-      "https://cognito-idp.<region>.amazonaws.com/<user-pool-id>, with your pool's region and ID.",
+    issuerBlanks: "your pool's region and ID",
     anyone: "anyone in your user pool",
   },
   clerk: {
@@ -242,18 +245,21 @@ const GUIDES: Record<string, SsoGuide> = {
  * The guide for a preset. A server can offer a preset this console has no
  * guide for: its label and hint then stand in for the steps.
  */
-export function ssoGuide(preset: Pick<SsoPreset, "id" | "label" | "hint">) {
-  return (
-    GUIDES[preset.id] ?? {
-      name: preset.label,
-      vendor: preset.label,
-      place: preset.label,
-      title: `Create a client in ${preset.label}`,
-      steps: [preset.hint],
-      callbackStep: "Give it this callback URL:",
-      anyone: `anyone who can sign in to ${preset.label}`,
-    }
-  );
+export function ssoGuide(
+  preset: Pick<SsoPreset, "id" | "label" | "hint" | "issuer">,
+): SsoGuide {
+  const guide = GUIDES[preset.id] ?? {
+    name: preset.label,
+    vendor: preset.label,
+    place: preset.label,
+    title: `Create a client in ${preset.label}`,
+    steps: [preset.hint],
+    callbackStep: "Give it this callback URL:",
+    anyone: `anyone who can sign in to ${preset.label}`,
+  };
+  return guide.issuerBlanks
+    ? { ...guide, issuerHint: `${preset.issuer}, with ${guide.issuerBlanks}.` }
+    : guide;
 }
 
 /** Google has one issuer for everyone, so the form doesn't ask for it. */

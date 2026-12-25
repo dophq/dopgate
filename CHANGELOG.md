@@ -36,7 +36,7 @@ database and read the three breaking changes below.
   [Coming from 0.1.0](docs/self-hosting/smtp.md#coming-from-010).
 - The console sidebar groups its pages under **Accounts**, **Authentication**
   and **Instance**. Admins moved next to Users and Agents.
-- User and agent IDs and the key set address stay on one line in the console
+- In the console, user and agent IDs and the key set address stay on one line
   that you can slide sideways, with a copy button.
 
 ### Fixed
@@ -45,6 +45,8 @@ database and read the three breaking changes below.
   `0m ago` from 45 seconds on.
 - Going back in the browser from one email template to another asks about
   unsaved changes. They used to follow, and could be saved to the wrong email.
+- A failed refresh keeps the user and agent pages and what you typed there.
+  Leaving one during a delete no longer sends you back to the list.
 
 ### Security
 

@@ -1,7 +1,7 @@
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@pinia/colada";
-import { ApiError, errorMessage } from "~/services/api";
+import { ApiError, errorMessage, hasCode } from "~/services/api";
 import {
   deleteAgent,
   disableAgent,
@@ -37,8 +37,11 @@ export function useAgentController() {
   const id = computed(() => String(route.params.id ?? ""));
   const read = useQuery(() => agentQuery(id.value));
   const agent = computed<Agent | null>(() => read.data.value ?? null);
+  // A failed refresh keeps the page and its drafts, unless the agent is gone.
   const loadError = computed(() =>
-    read.error.value && !read.isLoading.value
+    read.error.value &&
+    !read.isLoading.value &&
+    (!agent.value || hasCode(read.error.value, "NOT_FOUND"))
       ? errorMessage(read.error.value, "Couldn't load this agent.")
       : null,
   );
@@ -202,6 +205,10 @@ export function useAgentController() {
     if (!busy.value) confirming.value = null;
   }
 
+  // An admin who opens another page during a delete stays there.
+  let left = false;
+  onBeforeUnmount(() => (left = true));
+
   async function confirm(): Promise<void> {
     const kind = confirming.value;
     if (!kind || busy.value) return;
@@ -219,7 +226,7 @@ export function useAgentController() {
       } else {
         await deleteAgent(id.value);
         void invalidate.agentsChanged();
-        await router.push({ name: "agents" });
+        if (!left) await router.push({ name: "agents" });
       }
       confirming.value = null;
     } catch (cause) {
