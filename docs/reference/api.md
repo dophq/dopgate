@@ -517,16 +517,17 @@ Admin. The totals behind the console's dashboard, with `200 OVERVIEW_FETCHED`. N
 | `users` | `total`, `new`, `active` (users with a session used in that time, signed out since or not), `unverified`, and `unverifiedNew` |
 | `agents` | `total`, `used`, and `idle`: up to four agents over 30 days old that went unused for the last 30, with `id`, `name`, and `lastUsedAt` (null if never used). Agents that are turned off are left out. |
 | `attention` | What needs an admin's attention now, most urgent first. Each entry has a `kind`. |
-| `changes` | The newest five changes, from the audit log: `id`, `action`, `actor`, `subject` (the email or name of what changed, or null), `sections` (for `settings.updated`), and `createdAt`. Sign-ins are left out, and so are changes the service key made to users. |
+| `attentionTotals` | How many there are of the kinds `attention` lists three of: `addressFailures`, `adminLocked`, `agentTokenRejected`, and `providerOff` |
+| `changes` | The newest five changes, from the audit log: `id`, `action`, `actor`, `subject` (the email or name of what changed, or null), `sections` (for `settings.updated`), and `createdAt`. Sign-ins are left out, and so are the changes users make to their own accounts and the ones the service key makes to users. |
 | `server` | `version`, `emailServer` (null while email goes to the server log), `signupOpen`, `signingKeyCreatedAt`, and `admins` |
-| `setup` | `rootEmail`, `emailReady`, `appNamed`, `firstSignIn`, and `hasAgent` |
+| `setup` | `rootEmail`, `emailReady` (an email server is set and its saved password can be read), `appNamed`, `firstSignIn`, and `hasAgent` |
 
-These are the kinds of `attention` entry. The ones that count events look at the last 24 hours, and no kind of event adds more than three entries.
+These are the kinds of `attention` entry. The ones that count events look at the last 24 hours. No kind adds more than three entries.
 
 | Kind | Listed when | Other fields |
 | --- | --- | --- |
-| `email_off` | No email server is set, and a user has signed in at least once | |
-| `address_failures` | One address had 20 or more wrong passwords or tries on locked accounts, and more of them than successful sign-ins. Tries on emails with no account aren't counted. | `address`, `count`, `accounts` (how many existing accounts it tried), and `locked` (how many of those are locked now) |
+| `email_off` | No email can be sent, and a user has signed in at least once | `emailServer`: the server whose saved password can't be read, or null when no server is set |
+| `address_failures` | One address had 20 or more wrong passwords or tries on locked accounts, in your app or the console. An address is left out when most of the accounts seen there signed in at least as often as they failed, because it's more likely an office or a proxy. Tries on emails with no account aren't counted. | `address`, `count`, `accounts` (how many existing accounts it tried), `admins` (how many of those are root or admins), and `locked` (how many of those are locked now) |
 | `refresh_reused` | A refresh token was used a second time | `count`, `lastAt`, and `email` of the latest account (null if it was deleted) |
 | `admin_locked` | Root or an admin is locked out | `email`, `attempts` (wrong passwords in a row that lock an account), and `unlocksAt` |
 | `accounts_locked` | Users are locked out, other than those an `address_failures` entry covers | `count`, up to two `emails`, and `lastUnlocksAt` |
@@ -540,7 +541,7 @@ Admin. How many sign-ins worked and how many tries failed over a range, with `20
 | Query | Accepts | Default |
 | --- | --- | --- |
 | `range` | `7d`, `30d`, `3m`, `6m`, or `12m`, today included | `7d` |
-| `tz` | A time zone name such as `Asia/Jakarta`. Days start at midnight there. | `UTC` |
+| `tz` | A time zone name such as `Asia/Jakarta`, not an offset such as `+07:00`. Days start at midnight there. | `UTC` |
 
 | Field | What it holds |
 | --- | --- |
@@ -550,10 +551,12 @@ Admin. How many sign-ins worked and how many tries failed over a range, with `20
 | `previous` | `signedIn` and `failed` for the same length of time just before the range, up to the same time of day as now. Null when the audit log doesn't go back that far. |
 | `recordsFrom` | When the oldest audit record is from |
 | `methods` | Successful sign-ins by `method` (`password`, `otp`, or `sso`), most used first, with `count`. For `sso`, `provider` has the provider's `id`, `name`, and `preset`. It is null for providers that were removed, which are counted together. |
-| `reasons` | Failed tries by `reason`, most common first, with `count`: `password` (wrong password), `locked` (the account was locked), or the single sign-on error, such as `account_not_found` or `domain_not_allowed` |
+| `reasons` | Failed tries by `reason`, most common first, with `count`: `password` (wrong password), `locked` (the account was locked), or why single sign-on failed, such as `account_not_found`, `domain_not_allowed`, or `browser_mismatch` (it came back in another browser, or without its cookie) |
 | `hours` | The range added up by hour of the week: `weekday` (1 is Monday), `hour` (0 to 23), `signedIn`, and `failed`. Hours in which nothing happened are left out. |
 
-Failed tries leave out people who cancelled at their provider or ran out of time there. Some failures aren't in the audit log, so they aren't counted: a wrong emailed code, a password sign-in for an email with no account, and the right password for an account that is disabled or hasn't confirmed its email. A provider sign-in that matches no account is counted, as `account_not_found`. Errors: `400 REQUEST_INVALID` for another `range`, `400 TIME_ZONE_INVALID`.
+Failed tries leave out people who cancelled at their provider or ran out of time there. Some failures aren't in the audit log, so they aren't counted: a wrong emailed code, a password sign-in for an email with no account, and the right password for an account that is disabled or hasn't confirmed its email. A provider sign-in that matches no account is counted, as `account_not_found`. Errors: `400 REQUEST_INVALID` for another `range`, `400 TIME_ZONE_INVALID`, `503 COUNT_TIMED_OUT`.
+
+Counting reads a large part of the audit log, so the server runs two of these requests at a time and the rest wait. A request that isn't done after 20 seconds answers `COUNT_TIMED_OUT`.
 
 ## Audit
 

@@ -46,25 +46,29 @@ After that it shows:
 - How many users and agents there are, how many users were active in the last 7 days, and how many haven't confirmed their email. A user is active when one of their sessions was used, even if they signed out since.
 - What needs attention, with a link to the page that helps. The table below lists what can show up.
 - Sign-ins and failed tries per day, over 7 or 30 days, next to the same length of time before. Beside them is how people sign in: with a password, an emailed code, or one of your providers. Days start at midnight in your browser's time zone. **All activity** opens [Sign-in activity](#sign-in-activity).
-- The latest five changes made by admins, setup, and the command line. Changes your backend makes to users with the service key are left out, because a busy app would push everything else off the list.
+- The latest five changes made by admins, setup, and the command line, including an admin's changes to their own account. Changes your backend makes to users with the service key are left out, because a busy app would push everything else off the list.
 - Up to four agents that are over 30 days old and went unused for the last 30.
 - The Dopgate version, the email server, whether sign-up is open, the age of the signing key, and the number of admins.
 
+An open dashboard reads all this again every minute. The sign-in counts stay as they were, because counting takes longer; reload the page or pick another range for new ones.
+
 | Under Needs attention | When it shows |
 | --- | --- |
-| Emails aren't going out | No email server is set, and a user has signed in at least once. |
-| Failed sign-ins from one address | An address had 20 or more wrong passwords or tries at a locked account in 24 hours, and more failures than successes. |
+| Emails aren't going out | A user has signed in at least once, and no email server is set or its saved password can't be read. The password can't be read after `DOPGATE_SERVICE_KEY` changed. |
+| Failed sign-ins from one address | An address had 20 or more wrong passwords or tries at a locked account in 24 hours, in your app or the console. An address where most accounts sign in fine is left out, because it's more likely an office or a proxy. |
 | A refresh token was used twice | In the last 24 hours. Dopgate ended that session, in case the token was copied. |
 | An admin account is locked | While it's locked. |
 | Accounts are locked | While they're locked, unless the address above accounts for them. |
 | Tries with an agent token that doesn't work | 10 or more in 24 hours with the same last four characters. |
 | A sign-in provider is off | Its client ID or secret changed, which turns it off until you test it and turn it on again. |
 
-**Failed sign-ins from one address** opens the audit log with the failed sign-ins from that address. **Accounts are locked** opens Users with the status set to **Locked**. That list has every locked account, so it can be longer than the number on the dashboard, which leaves out the ones the address above accounts for. Both filters are part of the page's address, so you can bookmark the list or send the link to another admin.
+The dashboard lists three warnings of a kind at most, and says how many more there are.
+
+**Failed sign-ins from one address** opens the audit log with the failed sign-ins from that address, newest first. The log also shows failures from before those 24 hours and failed single sign-on tries, so it can list more than the warning counted. If the address tried both users and admins, it shows everything from that address. **Accounts are locked** opens Users with the status set to **Locked**. That list has every locked account, so it can be longer than the number on the dashboard, which leaves out the ones the address above accounts for. Both filters are part of the page's address, so you can bookmark the list or send the link to another admin.
 
 Sign-in numbers come from the audit log, so they go back only as far as [your retention setting](/self-hosting/configuration#audit-retention) keeps records. Days before that say **No records**. The failed count is a little low: wrong emailed codes, password sign-ins for emails with no account, and the right password for a disabled or unconfirmed account aren't recorded, and people who cancelled at their provider or ran out of time there aren't counted.
 
-Behind a proxy that isn't in `DOPGATE_TRUSTED_PROXIES`, every visitor seems to come from the same address. Set it, or a burst of failed sign-ins gets lost among the good ones.
+Behind a proxy that isn't in `DOPGATE_TRUSTED_PROXIES`, every visitor seems to come from the same address. Set it, or one person's failed sign-ins get lost among everyone else's good ones.
 
 The same numbers are in the API at `GET /api/v1/admin/overview` and `GET /api/v1/admin/overview/sign-ins`. See [the reference](/reference/api#overview).
 
