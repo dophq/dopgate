@@ -15,6 +15,7 @@ import { formatDateTime, formatRelativeTime } from "~/utils/format";
 import {
   issuerChanged,
   issuerProblem,
+  issuerRefused,
   outsideDomains,
   splitDomains,
   ssoStartUrl,
@@ -34,7 +35,11 @@ export interface ConfirmCopy {
   confirmWord?: string;
 }
 
-/** A test sign-in has to be finished within 10 minutes. */
+/**
+ * How old the server's record of a pass may be to count as just now. Coming
+ * back takes seconds, but the page can load slowly and the clock here can
+ * differ from the server's.
+ */
 const JUST_NOW_MS = 10 * 60 * 1000;
 
 /**
@@ -328,7 +333,10 @@ export function useSsoProviderController() {
     if (busy.value || !connectionDirty.value) return;
     clearConnectionErrors();
     if (connectionChanges.value.issuer !== undefined)
-      issuerError.value = issuerProblem(issuer.value);
+      issuerError.value = issuerProblem(
+        issuer.value,
+        preset.value?.issuer ?? "",
+      );
     if (!clientId.value.trim()) clientIdError.value = "Enter the client ID.";
     if (issuerError.value || clientIdError.value) return;
     if (provider.value?.enabled || disconnects.value > 0) {
@@ -354,7 +362,7 @@ export function useSsoProviderController() {
       saved.value = "connection";
     } catch (cause) {
       const message = await explain(cause, "Couldn't save the changes.");
-      if (hasCode(cause, "SSO_DISCOVERY_FAILED")) issuerError.value = message;
+      if (issuerRefused(cause)) issuerError.value = message;
       else connectionError.value = message;
     }
   }
@@ -398,7 +406,7 @@ export function useSsoProviderController() {
       return {
         title: "Save the new issuer?",
         description: shown.enabled
-          ? `This turns ${name} off until a new test passes and ${cut}`
+          ? `This ${cut} It also turns ${name} off until a new test passes and you turn it back on.`
           : `This ${cut}`,
         confirmLabel: "Save and disconnect",
       };
@@ -407,7 +415,7 @@ export function useSsoProviderController() {
       return {
         title: `Save and turn ${name} off?`,
         description:
-          `People can't sign in with ${name} until a new test passes.` +
+          `People can't sign in with ${name} until a new test passes and you turn it back on.` +
           (linked > 0 ? ` ${stay}.` : ""),
         confirmLabel: "Save and turn off",
       };
@@ -454,7 +462,8 @@ export function useSsoProviderController() {
         await deleteSsoProvider(removed);
         confirming.value = null;
         // Before the list changes, or this page says the provider is gone.
-        await router.push({ name: "sso" });
+        // An admin who has moved on meanwhile stays where they are.
+        if (!left) await router.push({ name: "sso" });
         await invalidate.ssoProviderRemoved(removed);
         return;
       }

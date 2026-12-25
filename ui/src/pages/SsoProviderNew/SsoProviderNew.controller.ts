@@ -1,12 +1,17 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@pinia/colada";
-import { errorMessage, hasCode } from "~/services/api";
+import { errorMessage } from "~/services/api";
 import { createSsoProvider, startSsoTest } from "~/services/admin.api";
 import type { SsoPreset } from "~/services/types";
 import { ssoPresetsQuery, ssoProvidersQuery } from "~/queries/admin";
 import { useInvalidate } from "~/queries/invalidate";
-import { canAddProviders, issuerProblem, splitDomains } from "~/utils/sso";
+import {
+  canAddProviders,
+  issuerProblem,
+  issuerRefused,
+  splitDomains,
+} from "~/utils/sso";
 import { asksForIssuer, ssoGuide } from "~/utils/ssoGuides";
 
 /**
@@ -82,7 +87,8 @@ export function useSsoProviderNewController() {
 
   function filled(): boolean {
     clearErrors();
-    if (asksIssuer.value) errors.issuer = issuerProblem(draft.issuer);
+    if (asksIssuer.value)
+      errors.issuer = issuerProblem(draft.issuer, preset.value?.issuer ?? "");
     if (!draft.clientId.trim()) errors.clientId = "Enter the client ID.";
     if (!draft.clientSecret.trim())
       errors.clientSecret = "Enter the client secret.";
@@ -117,8 +123,7 @@ export function useSsoProviderNewController() {
     } catch (cause) {
       if (!stillHere()) return;
       const message = errorMessage(cause, "Couldn't save the provider.");
-      if (asksIssuer.value && hasCode(cause, "SSO_DISCOVERY_FAILED"))
-        errors.issuer = message;
+      if (asksIssuer.value && issuerRefused(cause)) errors.issuer = message;
       else formError.value = message;
     } finally {
       busy.value = null;

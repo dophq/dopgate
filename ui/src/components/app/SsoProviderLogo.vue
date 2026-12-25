@@ -11,7 +11,7 @@ import { ssoGuide } from "~/utils/ssoGuides";
 const props = defineProps<{ preset: string }>();
 
 const logo = computed(
-  () => ssoGuide({ id: props.preset, label: "", hint: "" }).logo,
+  () => ssoGuide({ id: props.preset, label: "", hint: "", issuer: "" }).logo,
 );
 </script>
 

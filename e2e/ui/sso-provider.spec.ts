@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { about, expect, step, test, useServer } from "../harness/index.ts";
 import { openAs } from "../harness/helpers.ts";
 import { person } from "../harness/oidc.ts";
-import { addProvider, readyProvider, signedIn, SSO_ENV, useOidc } from "../harness/sso.ts";
+import { addProvider, readyProvider, signedIn, signIn, SSO_ENV, useOidc } from "../harness/sso.ts";
 import { seeHeading } from "./instance.support.ts";
 
 const app = useServer({ env: SSO_ENV });
@@ -21,7 +21,7 @@ test(
   {
     tag: ["@console", "@sso"],
     annotation: about(
-      "Cancelling at the provider brings the admin back with the reason and no way to turn the provider on. Testing again from there passes. After a reload the old result is gone and the provider is ready to turn on.",
+      "Cancelling at the provider brings the admin back with the reason and no way to turn the provider on. Testing again from there passes. After a reload the old result is gone and the provider is ready to turn on, or to test once more with another account.",
     ),
   },
   async ({ page }) => {
@@ -45,6 +45,12 @@ test(
     await step("A reload shows the provider as off, with who passed the test", async () => {
       await page.reload();
       await expect(page.getByTestId("provider-off")).toContainText("ana@dopbase.com");
+    });
+    await step("Test once more from there, as someone else", async () => {
+      idp.next(person("ben", "ben@dopbase.com"));
+      await page.getByTestId("provider-off").getByRole("button", { name: "Test again" }).click();
+      await expect(page.getByText("You signed in as ben@dopbase.com")).toBeVisible();
+      await expect(status(page)).toHaveText("Off, ready to turn on");
     });
   },
 );
@@ -70,6 +76,55 @@ test(
       await expect(page.getByTestId("failed-test")).toContainText("Acme SSO is still on.");
       await expect(status(page)).toHaveText("On");
       expect(await offered(id)).toBe(true);
+    });
+  },
+);
+
+test(
+  "a test on a live provider says when the tester couldn't sign in",
+  {
+    tag: ["@console", "@sso"],
+    annotation: about(
+      "A test doesn't check the allowed domains, but a real sign-in does. When a test on a provider that is on passes with an email outside them, the page says that the test worked and that this account can't sign in to the app.",
+    ),
+  },
+  async ({ page }) => {
+    const idp = await newOidc();
+    const id = await readyProvider(app, idp, { allowedDomains: ["acme.dev"] });
+    await openAs(page, await app.root(), `/sso/${id}`);
+    await step("Test it as someone outside the allowed domain", async () => {
+      idp.next(person("ana", "ana@dopbase.com"));
+      await page.getByRole("button", { name: "Test sign-in" }).click();
+      const result = page.getByRole("status").filter({ hasText: "The test worked." });
+      await expect(result).toContainText("ana@dopbase.com isn't on an allowed domain");
+      await expect(status(page)).toHaveText("On");
+    });
+  },
+);
+
+test(
+  "sign-up can be turned off without a new test",
+  {
+    tag: ["@console", "@sso"],
+    annotation: about(
+      "Create new accounts is a switch on the provider's page. Saving it off keeps the provider on, and someone without an account is then turned away.",
+    ),
+  },
+  async ({ page }) => {
+    const idp = await newOidc();
+    const id = await readyProvider(app, idp);
+    await openAs(page, await app.root(), `/sso/${id}`);
+    await step("Turn off Create new accounts and save", async () => {
+      const card = page.getByRole("form", { name: "Who can sign in" });
+      // The switch's input is visually hidden, so the click goes to its label.
+      await card.getByRole("switch", { name: "Create new accounts" }).locator("xpath=..").click();
+      await card.getByRole("button", { name: "Save" }).click();
+      await expect(card.getByText("Saved")).toBeVisible();
+      await expect(status(page)).toHaveText("On");
+    });
+    await step("Someone new can't sign in", async () => {
+      const landed = await signIn(app, idp, id, person("new", `${app.uniq("new")}@dopbase.com`));
+      expect(landed.params.get("error")).toBe("account_not_found");
     });
   },
 );
@@ -126,7 +181,7 @@ test(
       await card.getByLabel("Issuer URL").fill(other.issuer);
       await card.getByRole("button", { name: "Save" }).click();
       await expect(page.getByRole("dialog", { name: "Save the new issuer?" })).toContainText(
-        "This turns Moving SSO off until a new test passes and disconnects its 1 linked account.",
+        "This disconnects its 1 linked account. The accounts stay. It also turns Moving SSO off until a new test passes and you turn it back on.",
       );
     });
     await step("After the yes it is off and nothing is linked", async () => {

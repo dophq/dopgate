@@ -1,3 +1,4 @@
+import { hasCode } from "~/services/api";
 import type { SsoProvider, SsoProviderList } from "~/services/types";
 import type { SsoGuide } from "./ssoGuides";
 
@@ -43,7 +44,11 @@ const capitalized = (text: string) =>
 /** What to say when a test comes back with `?error=<reason>`. */
 export function testFailure(
   reason: string,
-  { vendor, unconfirmedHint }: Pick<SsoGuide, "vendor" | "unconfirmedHint">,
+  {
+    vendor,
+    failedHint,
+    unconfirmedHint,
+  }: Pick<SsoGuide, "vendor" | "failedHint" | "unconfirmedHint">,
 ): TestFailure {
   switch (reason) {
     // The server gives this one reason for a refused client, a refused
@@ -51,7 +56,10 @@ export function testFailure(
     case "failed":
       return {
         title: `The sign-in at ${vendor} didn't go through`,
-        text: `${capitalized(vendor)} refused it, or its answer failed a check. Check the client ID and client secret under Connection first, then the client's scopes and signing keys at ${vendor}.`,
+        text: `${capitalized(vendor)} refused it, or its answer failed a check. ${
+          failedHint ??
+          `Check the client ID and client secret under Connection first, then the client's scopes and signing keys at ${vendor}.`
+        }`,
       };
     case "cancelled":
       return {
@@ -100,6 +108,14 @@ export function outsideDomains(
   return !allowed.includes(email.split("@").pop()!.toLowerCase());
 }
 
+/** The server refused the issuer, so its message belongs on that field. */
+export function issuerRefused(cause: unknown): boolean {
+  return (
+    hasCode(cause, "SSO_ISSUER_INVALID") ||
+    hasCode(cause, "SSO_DISCOVERY_FAILED")
+  );
+}
+
 /**
  * Whether two issuer URLs differ. The server tries both spellings of a
  * slash at the end and keeps the one the provider answers to.
@@ -109,23 +125,22 @@ export function issuerChanged(saved: string, typed: string): boolean {
   return bare(saved) !== bare(typed);
 }
 
-const ISSUER_FORMAT =
-  "Enter an https:// address without a query, such as https://id.example.com.";
-
 /**
  * What is wrong with a typed issuer URL, or null. The same rule as the
- * server's, which takes plain HTTP only from this machine.
+ * server's, which takes plain HTTP only from this machine. `example` is the
+ * issuer that the provider's preset shows.
  */
-export function issuerProblem(typed: string): string | null {
+export function issuerProblem(typed: string, example: string): string | null {
+  const format = `Enter an https:// address without a query, such as ${example}.`;
   if (!typed.trim()) return "Enter the issuer URL.";
   let url: URL;
   try {
     url = new URL(typed.trim());
   } catch {
-    return ISSUER_FORMAT;
+    return format;
   }
   const local = /^(localhost|127\.[\d.]+|\[::1\])$/.test(url.hostname);
   const secure =
     url.protocol === "https:" || (url.protocol === "http:" && local);
-  return secure && !/[?#]/.test(url.href) ? null : ISSUER_FORMAT;
+  return secure && !/[?#]/.test(url.href) ? null : format;
 }

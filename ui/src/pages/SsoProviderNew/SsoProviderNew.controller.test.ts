@@ -204,18 +204,21 @@ describe("useSsoProviderNewController", () => {
     expect(c.busy.value).toBeNull();
   });
 
-  it("shows a refused issuer on its field and stays on the form", async () => {
-    vi.mocked(adminApi.createSsoProvider).mockRejectedValue(
-      apiError(422, "SSO_DISCOVERY_FAILED", "Nothing answers there."),
-    );
-    const c = await mountFor("keycloak");
-    c.draft.issuer = "https://id.acme.com/nope";
-    await c.save(true);
-    expect(c.errors.issuer).toBe("Nothing answers there.");
-    expect(c.formError.value).toBeNull();
-    expect(replace).not.toHaveBeenCalled();
-    expect(c.busy.value).toBeNull();
-  });
+  it.each(["SSO_DISCOVERY_FAILED", "SSO_ISSUER_INVALID"])(
+    "shows a refused issuer on its field and stays on the form after %s",
+    async (code) => {
+      vi.mocked(adminApi.createSsoProvider).mockRejectedValue(
+        apiError(422, code, "Nothing answers there."),
+      );
+      const c = await mountFor("keycloak");
+      c.draft.issuer = "https://id.acme.com/nope";
+      await c.save(true);
+      expect(c.errors.issuer).toBe("Nothing answers there.");
+      expect(c.formError.value).toBeNull();
+      expect(replace).not.toHaveBeenCalled();
+      expect(c.busy.value).toBeNull();
+    },
+  );
 
   it("shows any other refusal above the buttons", async () => {
     vi.mocked(adminApi.createSsoProvider).mockRejectedValue(

@@ -304,18 +304,21 @@ describe("saving changes", () => {
     expect(c.issuerError.value).toBeNull();
   });
 
-  it("shows a refused issuer on its field and closes the dialog", async () => {
-    vi.mocked(adminApi.updateSsoProvider).mockRejectedValue(
-      apiError(422, "SSO_DISCOVERY_FAILED", "Nothing answers there."),
-    );
-    const c = await mountWith();
-    c.issuer.value = "https://id.acme.com/nope";
-    await c.saveConnection();
-    await c.confirm();
-    expect(c.confirming.value).toBeNull();
-    expect(c.issuerError.value).toBe("Nothing answers there.");
-    expect(c.issuer.value).toBe("https://id.acme.com/nope");
-  });
+  it.each(["SSO_DISCOVERY_FAILED", "SSO_ISSUER_INVALID"])(
+    "shows a refused issuer on its field and closes the dialog after %s",
+    async (code) => {
+      vi.mocked(adminApi.updateSsoProvider).mockRejectedValue(
+        apiError(422, code, "Nothing answers there."),
+      );
+      const c = await mountWith();
+      c.issuer.value = "https://id.acme.com/nope";
+      await c.saveConnection();
+      await c.confirm();
+      expect(c.confirming.value).toBeNull();
+      expect(c.issuerError.value).toBe("Nothing answers there.");
+      expect(c.issuer.value).toBe("https://id.acme.com/nope");
+    },
+  );
 });
 
 describe("turning off and removing", () => {
@@ -341,6 +344,18 @@ describe("turning off and removing", () => {
     vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
     await c.confirm();
     expect(c.list.value?.providers).toEqual([]);
+  });
+
+  it("leaves an admin alone who left before the removal was done", async () => {
+    const { promise, resolve } = deferred<null>();
+    vi.mocked(adminApi.deleteSsoProvider).mockReturnValue(promise);
+    const { controller, unmount } = await mountPage();
+    controller.ask("remove");
+    const removing = controller.confirm();
+    unmount();
+    resolve(null);
+    await removing;
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("doesn't go on showing a provider the server no longer has", async () => {
@@ -387,9 +402,12 @@ describe("turning off and removing", () => {
 
 it("keeps the page when reading the provider again fails", async () => {
   const c = await mountWith();
+  c.displayName.value = "Acme staff";
   vi.mocked(adminApi.fetchSsoProviders).mockRejectedValue(new TypeError());
   await c.reload();
   expect(c.loadError.value).toBeNull();
+  expect(c.provider.value?.id).toBe("sso_acme");
+  expect(c.displayName.value).toBe("Acme staff");
 });
 
 it("doesn't call a provider gone because an old list lacks it", async () => {
