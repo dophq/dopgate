@@ -62,6 +62,7 @@ pub async fn list(
       search,
       email: email.as_deref(),
       status: query.status,
+      locked: query.locked,
       before: cursor.as_ref().map(|(time, id)| (*time, id.as_str())),
       limit: i64::from(limit) + 1,
     },
