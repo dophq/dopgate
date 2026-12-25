@@ -1,5 +1,6 @@
 import { defineInfiniteQueryOptions, defineQueryOptions } from "@pinia/colada";
 import {
+  fetchOverview,
   fetchSettings,
   fetchSigningKeys,
   fetchSsoPresets,
@@ -27,6 +28,16 @@ import type {
   TemplateName,
 } from "~/services/types";
 import { keys } from "./keys";
+
+/** How long the dashboard's numbers count as fresh. */
+const OVERVIEW_FRESH_FOR = 30_000;
+
+/** Everything on the dashboard apart from sign-ins. */
+export const overviewQuery = defineQueryOptions({
+  key: keys.dashboard.overview,
+  query: ({ signal }) => fetchOverview(signal),
+  staleTime: OVERVIEW_FRESH_FOR,
+});
 
 /** Users matching the filters, a page at a time. */
 export const usersQuery = defineInfiniteQueryOptions(

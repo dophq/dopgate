@@ -10,7 +10,8 @@ import { keys } from "./keys";
 /**
  * Refreshes the cached reads a change affects, named after what changed.
  * Writes stay plain service calls; after the server confirms, they call
- * one of these. Every write is audited, so the audit feed refreshes too.
+ * one of these. Every write is audited and may show on the dashboard, so
+ * those two refresh too.
  * The returned promises never reject: a failed reload shows on the query.
  */
 export function useInvalidate() {
@@ -20,6 +21,7 @@ export function useInvalidate() {
     Promise.allSettled([
       ...prefixes.map((key) => cache.invalidateQueries({ key })),
       cache.invalidateQueries({ key: keys.audit.root }),
+      cache.invalidateQueries({ key: keys.dashboard.root }),
     ]).then(() => undefined);
 
   // The provider's page reads the list too. When the reload after a write

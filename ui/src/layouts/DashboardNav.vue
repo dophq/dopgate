@@ -2,6 +2,7 @@
 import type { Component } from "vue";
 import {
   BotIcon,
+  DashboardIcon,
   HistoryIcon,
   KeyIcon,
   LogInIcon,
@@ -29,6 +30,7 @@ defineProps<{
 const emit = defineEmits<{ "sign-out": [] }>();
 
 const icons: Record<PageName, Component> = {
+  dashboard: DashboardIcon,
   users: UsersIcon,
   agents: BotIcon,
   sso: LogInIcon,
@@ -46,10 +48,12 @@ const icons: Record<PageName, Component> = {
     aria-label="Primary">
     <section
       v-for="section in sections"
-      :key="section.label"
+      :key="section.label ?? 'top'"
       class="flex flex-col gap-0.5"
-      :aria-label="section.label">
-      <p class="px-2.5 pb-1.5 text-sm leading-[22px] text-ink-muted">
+      :aria-label="section.label ?? undefined">
+      <p
+        v-if="section.label"
+        class="px-2.5 pb-1.5 text-sm leading-[22px] text-ink-muted">
         {{ section.label }}
       </p>
       <RouterLink
