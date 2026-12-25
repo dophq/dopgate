@@ -45,6 +45,12 @@ test(
       await expect(tile(page, "Unverified emails")).toContainText("0 joined in the last 7 days");
       await expect(started).toHaveCount(0);
     });
+    await step("The Server card says what is set up", async () => {
+      const server = page.getByTestId("server-card");
+      await expect(server).toContainText(/Email server\s*Not set up/);
+      await expect(server).toContainText(/Sign-up\s*Open/);
+      await expect(server).toContainText(/Signing key\s*New today/);
+    });
     await step("Emails still go to the log, and the warning opens Settings", async () => {
       const warning = page.getByTestId("attention-row").filter({ hasText: "Emails aren't going out" });
       await warning.getByRole("link", { name: "Settings" }).click();
@@ -107,7 +113,7 @@ test(
   {
     tag: ["@dashboard", "@console", "@audit"],
     annotation: about(
-      "Twenty wrong passwords come from one address and one more from another. The dashboard warns about the first address, and the warning opens the audit log with only its twenty tries.",
+      "Twenty wrong passwords come from one address and one more from another. The dashboard warns about the first address, and the warning opens the audit log with only its twenty tries. Audit log in the sidebar then shows everything again.",
     ),
   },
   async ({ page }) => {
@@ -141,6 +147,15 @@ test(
       await expect(page.getByTestId("action-filter")).toContainText("user.sign_in_failed");
       await expect(page.getByTestId("audit-row")).toHaveCount(20);
     });
+    await step("Audit log in the sidebar drops both filters", async () => {
+      await page
+        .getByRole("navigation", { name: "Primary" })
+        .getByRole("link", { name: "Audit log" })
+        .click();
+      await expect(page).toHaveURL(/\/audit$/);
+      await expect(page.getByTestId("audit-row").filter({ hasText: "admin.signed_in" })).not.toHaveCount(0);
+      await expect(page.getByTestId("address-filter")).not.toContainText("203.0.113.50");
+    });
   },
 );
 
@@ -166,6 +181,36 @@ test(
       await page.getByRole("button", { name: "Try again" }).click();
       await expect(tile(page, "Unverified emails")).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
+    });
+  },
+);
+
+test(
+  "an open dashboard says when its numbers can't be refreshed",
+  {
+    tag: ["@dashboard", "@console"],
+    annotation: about(
+      "The dashboard reads its numbers again every minute. Here that read is made to fail: the numbers stay, with a note that they may be old. Try again takes the note away once the server answers.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    await app.user("fay");
+    const note = page.getByText("These numbers may be old.");
+    await step("A minute passes, and the server doesn't answer", async () => {
+      await page.clock.install();
+      await openAs(page, root, "/dashboard");
+      await expect(tile(page, "Active users")).toContainText("of users");
+      await expect(note).toHaveCount(0);
+      await page.route("**/api/v1/admin/overview", (route) => route.abort());
+      await page.clock.runFor(61_000);
+      await expect(note).toBeVisible();
+      await expect(tile(page, "Active users")).toContainText("of users");
+    });
+    await step("Try again once it works", async () => {
+      await page.unroute("**/api/v1/admin/overview");
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect(note).toHaveCount(0);
     });
   },
 );
@@ -257,3 +302,125 @@ test(
     });
   },
 );
+
+test(
+  "the chart keeps a focus ring when Escape closes its numbers",
+  {
+    tag: ["@dashboard", "@console"],
+    annotation: about(
+      "Tab reaches the chart and shows the numbers of today. Escape closes them, and the ring around the chart still shows where the keyboard is.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    await app.user("hal");
+    const card = page.getByTestId("sign-ins-card");
+    const chart = page.getByTestId("chart-days");
+    await step("Tab to the chart", async () => {
+      await openAs(page, root, "/dashboard");
+      await expect(chart).toBeVisible();
+      await card.getByRole("link", { name: "All activity" }).focus();
+      await page.keyboard.press("Tab");
+      await expect(chart).toBeFocused();
+      await expect(card.getByTestId("chart-tooltip")).toBeVisible();
+    });
+    await step("Escape closes the numbers and leaves the ring", async () => {
+      await page.keyboard.press("Escape");
+      await expect(card.getByTestId("chart-tooltip")).toHaveCount(0);
+      await expect(chart).toBeFocused();
+      await expect(chart).not.toHaveCSS("outline-style", "none");
+    });
+  },
+);
+
+test(
+  "the Sign-ins panel says since when nobody has signed in",
+  {
+    tag: ["@dashboard", "@console"],
+    annotation: about(
+      "The answer of the server is replaced to show two weeks that are hard to make for real. In one nothing happened and the audit log starts halfway, so the panel names that day. In the other every try failed, so the chart shows and How people sign in says nobody did.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    await app.user("ida");
+    const card = page.getByTestId("sign-ins-card");
+    const week = Array.from({ length: 7 }, (_, index) => ({
+      start: `2026-12-${18 + index}`,
+      signedIn: 0,
+      failed: 0,
+    }));
+    const answer = async (changes: Record<string, unknown>) => {
+      await page.unroute("**/overview/sign-ins?*");
+      await page.route("**/overview/sign-ins?*", async (route) => {
+        const real = await route.fetch();
+        const body = await real.json();
+        await route.fulfill({
+          response: real,
+          json: {
+            ...body,
+            data: { ...body.data, bars: week, signedIn: 0, failed: 0, methods: [], ...changes },
+          },
+        });
+      });
+    };
+    await step("Nothing happened since the records start", async () => {
+      await answer({ recordsFrom: "2026-12-20T12:00:00Z" });
+      await openAs(page, root, "/dashboard");
+      await expect(card).toContainText(/No sign-ins since December 20(, 2026)?\.\s+There are no records before that\./);
+    });
+    await step("Every try failed", async () => {
+      await answer({ failed: 4, recordsFrom: "2026-01-05T12:00:00Z" });
+      await page.reload();
+      await expect(card.getByTestId("sign-in-methods")).toContainText("No successful sign-ins in the last 7 days.");
+    });
+  },
+);
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test(
+    "the numbers of a day go away when a finger taps elsewhere or scrolls",
+    {
+      tag: ["@dashboard", "@console"],
+      annotation: about(
+        "A finger slides along the chart and lifts, and the numbers of that day stay up to read. A tap on the page's title closes them. A finger that starts on the chart to scroll the page doesn't leave them behind either.",
+      ),
+    },
+    async ({ page }) => {
+      const root = await app.root();
+      await app.user("jan");
+      const tooltip = page.getByTestId("chart-tooltip");
+      await page.setViewportSize({ width: 390, height: 600 });
+      await openAs(page, root, "/dashboard");
+      await page.getByTestId("chart-days").scrollIntoViewIfNeeded();
+      const touch = await page.context().newCDPSession(page);
+      /** Puts a finger on the middle of the chart, moves it and lifts it. */
+      const slide = async (byX: number, byY: number) => {
+        const box = (await page.getByTestId("chart-days").boundingBox())!;
+        const at = (part: number) => [
+          { x: box.x + box.width / 2 + byX * part, y: box.y + box.height / 2 + byY * part },
+        ];
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+        for (const part of [0.25, 0.5, 0.75, 1])
+          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(part) });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await step("Slide along the chart, and the numbers stay", async () => {
+        await slide(60, 0);
+        await expect(tooltip).toBeVisible();
+      });
+      await step("Tap somewhere else", async () => {
+        await page.getByTestId("sign-ins-card").getByRole("heading", { name: "Sign-ins" }).tap();
+        await expect(tooltip).toHaveCount(0);
+      });
+      await step("Scroll the page with a finger on the chart", async () => {
+        const before = await page.evaluate(() => scrollY);
+        await slide(0, -120);
+        await expect.poll(() => page.evaluate(() => scrollY)).not.toBe(before);
+        await expect(tooltip).toHaveCount(0);
+      });
+    },
+  );
+});

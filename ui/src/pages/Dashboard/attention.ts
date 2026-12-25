@@ -1,5 +1,5 @@
 import type { RouteLocationRaw } from "vue-router";
-import type { Attention } from "~/services/types";
+import type { Attention, AttentionTotals } from "~/services/types";
 import {
   formatCount,
   formatRelativeTime,
@@ -14,13 +14,28 @@ export interface AttentionRow {
   link: { label: string; to: RouteLocationRaw };
 }
 
-const auditLog = (
-  action: string,
-  filters: { ipAddress?: string } = {},
-): AttentionRow["link"] => ({
+const auditLog = (query: {
+  action?: string;
+  ipAddress?: string;
+}): AttentionRow["link"] => ({
   label: "Audit log",
-  to: { name: "audit", query: { action, ...filters } },
+  to: { name: "audit", query },
 });
+
+/**
+ * The audit log takes one action. An address that tried users and admins
+ * needs both, so its link filters by the address alone.
+ */
+function failedSignIns(accounts: number, admins: number): { action?: string } {
+  if (admins === 0) return { action: "user.sign_in_failed" };
+  return admins === accounts ? { action: "admin.sign_in_failed" } : {};
+}
+
+function accountsTried(accounts: number, admins: number): string {
+  if (admins === 0) return formatCount(accounts, "account");
+  if (admins === accounts) return formatCount(admins, "admin account");
+  return `${formatCount(accounts, "account")}, ${admins.toLocaleString()} of them ${admins === 1 ? "an admin" : "admins"},`;
+}
 
 function lockedNow(accounts: number, locked: number): string {
   if (locked === 0) return "";
@@ -52,7 +67,9 @@ export function describeAttention(
         key: item.kind,
         tone: "crit",
         title: "Emails aren't going out",
-        text: "No email server is set up, so codes only reach the server log.",
+        text: item.emailServer
+          ? `The saved password for ${item.emailServer} can't be read. Enter it again in Settings.`
+          : "No email server is set up, so codes only reach the server log.",
         link: { label: "Settings", to: { name: "settings" } },
       };
     case "address_failures":
@@ -60,8 +77,11 @@ export function describeAttention(
         key: `${item.kind}:${item.address}`,
         tone: "crit",
         title: `${formatCount(item.count, "failed sign-in")} from one address`,
-        text: `${item.address} tried ${formatCount(item.accounts, "account")} in the last 24 hours.${lockedNow(item.accounts, item.locked)}`,
-        link: auditLog("user.sign_in_failed", { ipAddress: item.address }),
+        text: `${item.address} tried ${accountsTried(item.accounts, item.admins)} in the last 24 hours.${lockedNow(item.accounts, item.locked)}`,
+        link: auditLog({
+          ...failedSignIns(item.accounts, item.admins),
+          ipAddress: item.address,
+        }),
       };
     case "refresh_reused": {
       const ago = formatRelativeTime(item.lastAt, now);
@@ -77,7 +97,7 @@ export function describeAttention(
           item.count === 1
             ? `Dopgate ended ${whose} session ${ago}, in case the token was copied.`
             : `Dopgate ended those sessions, in case the tokens were copied. The last one was ${item.email ? `${whose}, ` : ""}${ago}.`,
-        link: auditLog("session.refresh_reused"),
+        link: auditLog({ action: "session.refresh_reused" }),
       };
     }
     case "admin_locked":
@@ -112,7 +132,7 @@ export function describeAttention(
         tone: "warn",
         title: `${item.count.toLocaleString()} tries with an agent token that doesn't work`,
         text: `It ends in ${item.lastFour}. A script may still use a token that was replaced.`,
-        link: auditLog("agent.token_rejected"),
+        link: auditLog({ action: "agent.token_rejected" }),
       };
     case "provider_off":
       return {
@@ -126,4 +146,54 @@ export function describeAttention(
         },
       };
   }
+}
+
+const LISTED_IN_PART: {
+  kind: Attention["kind"];
+  total: keyof AttentionTotals;
+  one: string;
+  many: string;
+}[] = [
+  {
+    kind: "address_failures",
+    total: "addressFailures",
+    one: "address with failed sign-ins",
+    many: "addresses with failed sign-ins",
+  },
+  {
+    kind: "admin_locked",
+    total: "adminLocked",
+    one: "locked admin",
+    many: "locked admins",
+  },
+  {
+    kind: "agent_token_rejected",
+    total: "agentTokenRejected",
+    one: "agent token that doesn't work",
+    many: "agent tokens that don't work",
+  },
+  {
+    kind: "provider_off",
+    total: "providerOff",
+    one: "sign-in provider that is off",
+    many: "sign-in providers that are off",
+  },
+];
+
+/** How many warnings there are, and a line for each kind not listed whole. */
+export function countAttention(
+  listed: Attention[],
+  totals: AttentionTotals,
+): { count: number; more: string[] } {
+  const hidden = LISTED_IN_PART.map(({ kind, total, one, many }) => {
+    const shown = listed.filter((item) => item.kind === kind).length;
+    return { count: Math.max(0, totals[total] - shown), one, many };
+  }).filter(({ count }) => count > 0);
+  return {
+    count: listed.length + hidden.reduce((sum, { count }) => sum + count, 0),
+    more: hidden.map(
+      ({ count, one, many }) =>
+        `${count.toLocaleString()} more ${count === 1 ? one : many}`,
+    ),
+  };
 }

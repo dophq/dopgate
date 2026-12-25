@@ -1,13 +1,18 @@
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { useQuery } from "@pinia/colada";
 import { errorMessage } from "~/services/api";
 import type { Overview } from "~/services/types";
 import { overviewQuery } from "~/queries/admin";
-import { describeAttention } from "./attention";
+import { useWhileVisible } from "~/composable/useWhileVisible";
+import { percentOf } from "~/utils/signIns";
+import { countAttention, describeAttention } from "./attention";
 
 const QUICK_START =
-  "https://github.com/dopbasehq/dopgate/blob/main/docs/guide/quick-start.md";
+  "https://github.com/dophq/dopgate/blob/main/docs/guide/quick-start.md";
+
+/** How often an open dashboard reads its numbers again. */
+const REFRESH_EVERY = 60_000;
 
 export interface Tile {
   label: string;
@@ -26,12 +31,6 @@ export interface SetupStep {
     { label: string; to: RouteLocationRaw } | { label: string; href: string };
 }
 
-function share(part: number, whole: number): string {
-  if (part === 0 || whole === 0) return "0%";
-  const percent = Math.round((part / whole) * 100);
-  return percent === 0 ? "Under 1%" : `${percent}%`;
-}
-
 function tilesOf(overview: Overview | null): Tile[] {
   const users = overview?.users;
   const agents = overview?.agents;
@@ -47,7 +46,7 @@ function tilesOf(overview: Overview | null): Tile[] {
       label: "Active users",
       value: users?.active.toLocaleString() ?? null,
       note: users
-        ? `${share(users.active, users.total)} of users, last 7 days`
+        ? `${percentOf(users.active, users.total)} of users, last 7 days`
         : null,
     },
     {
@@ -67,7 +66,16 @@ function tilesOf(overview: Overview | null): Tile[] {
   ];
 }
 
-function stepsOf({ setup, server }: Overview): SetupStep[] {
+function emailStep({ setup, server }: Overview): string {
+  if (!server.emailServer)
+    return "Until then, sign-up codes and password resets only go to the server log.";
+  return setup.emailReady
+    ? `Emails go out through ${server.emailServer}.`
+    : `The saved password for ${server.emailServer} can't be read. Enter it again.`;
+}
+
+function stepsOf(overview: Overview): SetupStep[] {
+  const { setup } = overview;
   return [
     {
       title: "Create the root account",
@@ -76,9 +84,7 @@ function stepsOf({ setup, server }: Overview): SetupStep[] {
     },
     {
       title: "Set up email",
-      text: setup.emailReady
-        ? `Emails go out through ${server.emailServer ?? "your server"}.`
-        : "Until then, sign-up codes and password resets only go to the server log.",
+      text: emailStep(overview),
       done: setup.emailReady,
       link: { label: "Settings", to: { name: "settings" } },
     },
@@ -107,17 +113,24 @@ function stepsOf({ setup, server }: Overview): SetupStep[] {
 /**
  * Dashboard page controller: what is going on on this server, from one
  * read. Until the first user has signed in there is nothing to count, so
- * the page shows the setup steps instead of the totals.
+ * the page shows the setup steps instead of the totals. It may stay open on
+ * a screen nobody touches, so it reads again every minute.
  */
 export function useDashboardController() {
   const read = useQuery(overviewQuery);
   const overview = computed<Overview | null>(() => read.data.value ?? null);
 
+  const now = ref(new Date());
+  useWhileVisible(() => {
+    now.value = new Date();
+    void read.refresh();
+  }, REFRESH_EVERY);
+
   const firstRun = computed(() => overview.value?.setup.firstSignIn === false);
   const subtitle = computed(() =>
     firstRun.value
       ? "No one has signed in to your app yet."
-      : new Date().toLocaleDateString(undefined, {
+      : now.value.toLocaleDateString(undefined, {
           weekday: "long",
           month: "long",
           day: "numeric",
@@ -129,6 +142,11 @@ export function useDashboardController() {
     () =>
       overview.value?.attention.map((item) => describeAttention(item)) ?? null,
   );
+  const attentionCount = computed(() =>
+    overview.value
+      ? countAttention(overview.value.attention, overview.value.attentionTotals)
+      : { count: 0, more: [] },
+  );
   const steps = computed(() => (overview.value ? stepsOf(overview.value) : []));
   const loadError = computed(() =>
     read.error.value && !read.isLoading.value && !read.data.value
@@ -138,6 +156,10 @@ export function useDashboardController() {
         )
       : null,
   );
+  /** The numbers on screen are from before a read that failed. */
+  const outdated = computed(
+    () => read.error.value !== null && overview.value !== null,
+  );
 
   return {
     overview,
@@ -145,8 +167,10 @@ export function useDashboardController() {
     subtitle,
     tiles,
     attention,
+    attentionCount,
     steps,
     loadError,
+    outdated,
     reload: () => read.refetch(),
   };
 }

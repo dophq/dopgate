@@ -10,7 +10,13 @@ import SkeletonRows from "./SkeletonRows.vue";
  * AttentionCard — what needs an admin now, each with the page that helps.
  * `rows` is null while loading.
  */
-defineProps<{ rows: AttentionRow[] | null }>();
+defineProps<{
+  rows: AttentionRow[] | null;
+  /** How many there are, with those left out of `rows`. */
+  count: number;
+  /** A line for each kind with more than `rows` shows. */
+  more: string[];
+}>();
 
 const id = useId();
 </script>
@@ -18,7 +24,7 @@ const id = useId();
 <template>
   <PanelCard title="Needs attention" data-testid="attention-card">
     <template v-if="rows && rows.length > 0" #aside>
-      <span class="text-sm text-ink-muted">{{ rows.length }}</span>
+      <span class="text-sm text-ink-muted">{{ count.toLocaleString() }}</span>
     </template>
 
     <SkeletonRows v-if="!rows" :rows="1" />
@@ -51,6 +57,13 @@ const id = useId();
           :label="row.link.label"
           :to="row.link.to"
           :aria-describedby="`${id}-${index}`" />
+      </li>
+      <li
+        v-for="line in more"
+        :key="line"
+        class="px-4 py-2.5 text-sm leading-[22px] text-ink-muted sm:px-5"
+        data-testid="attention-more">
+        {{ line }}
       </li>
     </ul>
 
