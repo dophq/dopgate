@@ -127,5 +127,5 @@ export function issuerProblem(typed: string): string | null {
   const local = /^(localhost|127\.[\d.]+|\[::1\])$/.test(url.hostname);
   const secure =
     url.protocol === "https:" || (url.protocol === "http:" && local);
-  return secure && !url.search && !url.hash ? null : ISSUER_FORMAT;
+  return secure && !/[?#]/.test(url.href) ? null : ISSUER_FORMAT;
 }

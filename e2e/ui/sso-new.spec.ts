@@ -69,7 +69,7 @@ test(
   {
     tag: ["@console", "@sso"],
     annotation: about(
-      "The server can't read the issuer's configuration, so the form stays filled in with the reason on the issuer field. With the right issuer, Save without testing opens the provider, off and untested. The Back button then skips the form, so it can't be sent twice.",
+      "The server can't read the issuer's configuration, so the form stays filled in with the reason on the issuer field. With the right issuer, Save without testing opens the provider, off and untested. Another provider can't be picked while it saves. The Back button then skips the form, so it can't be sent twice.",
     ),
   },
   async ({ page }) => {
@@ -85,7 +85,15 @@ test(
     });
     await step("The right one saves, and the provider waits for a test", async () => {
       await page.getByLabel("Issuer URL").fill(idp.issuer);
+      let letThrough = () => {};
+      const held = new Promise<void>((resolve) => (letThrough = resolve));
+      await page.route("**/admin/sso/providers", async (route) => {
+        if (route.request().method() === "POST") await held;
+        await route.continue();
+      });
       await page.getByRole("button", { name: "Save without testing" }).click();
+      await expect(page.getByRole("button", { name: "Change" })).toBeDisabled();
+      letThrough();
       await seeHeading(page, "Partners");
       await expect(page.getByTestId("provider-status")).toHaveText("Off, needs a test");
       await expect(page.getByRole("button", { name: "Turn on" })).toHaveCount(0);

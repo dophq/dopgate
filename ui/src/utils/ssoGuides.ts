@@ -67,7 +67,7 @@ const GUIDES: Record<string, SsoGuide> = {
     steps: [
       "Under Entra ID, open App registrations and add a new registration.",
       "Under Certificates & secrets, add a client secret and copy its Value. Entra shows it once.",
-      "Add email and xms_edov as optional claims on the ID token. Without them, Dopgate can't tell that an email is confirmed.",
+      "In Manifest, add email and xms_edov to idToken under optionalClaims. Without them, Dopgate can't tell that an email is confirmed.",
     ],
     callbackStep:
       "Under Authentication, add a Web redirect URI with this address:",
@@ -80,7 +80,7 @@ const GUIDES: Record<string, SsoGuide> = {
     issuerHint:
       "https://login.microsoftonline.com/<tenant-id>/v2.0, with your Directory (tenant) ID.",
     unconfirmedHint:
-      "Check that the app's ID token has the optional claims email and xms_edov, and that your tenant owns the email's domain. Then test again.",
+      "Check that idToken in the app's Manifest lists the optional claims email and xms_edov, and that your tenant owns the email's domain. Then test again.",
     anyone: "anyone in your Entra tenant",
     logo: MicrosoftLogo,
   },

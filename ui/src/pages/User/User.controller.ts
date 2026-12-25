@@ -24,6 +24,7 @@ import {
 } from "~/queries/admin";
 import { useInvalidate } from "~/queries/invalidate";
 import { formatDateTime } from "~/utils/format";
+import { outsideDomains } from "~/utils/sso";
 import {
   PUBLIC_METADATA_MAX_BYTES,
   formatJson,
@@ -104,13 +105,25 @@ export function useUserController() {
       : null,
   );
 
-  /** Turned-off providers keep their links but refuse sign-ins. */
-  function isOff(identity: SsoIdentity): boolean {
-    return (
-      providersRead.data.value?.providers.some(
-        (item) => item.id === identity.provider.id && !item.enabled,
-      ) ?? false
+  /** The provider as an admin set it up, or undefined until that loads. */
+  const setUp = (identity: SsoIdentity) =>
+    providersRead.data.value?.providers.find(
+      (item) => item.id === identity.provider.id,
     );
+  /** Turned-off providers keep their links but refuse sign-ins. */
+  const isOff = (identity: SsoIdentity) => setUp(identity)?.enabled === false;
+
+  /** What signing in with the account's own email does after the link goes. */
+  function relinks(identity: SsoIdentity, email: string): string {
+    const name = identity.provider.displayName;
+    const provider = setUp(identity);
+    if (provider && outsideDomains(email, provider.allowedDomains))
+      return `${email} isn't on an allowed domain for ${name}, so signing in there won't link it again.`;
+    const signingIn = `signing in with it as ${email} links it again.`;
+    if (!provider) return `If ${name} is on, ${signingIn}`;
+    return provider.enabled
+      ? `Signing in with ${name} as ${email} links it again.`
+      : `Once ${name} is on again, ${signingIn}`;
   }
 
   // Disconnecting asks first: a link made from the user's own account page
@@ -127,7 +140,7 @@ export function useUserController() {
     const own = user.value.email;
     let after = `This link has no email, so signing in with ${name} may not open this account again.`;
     if (identity.email?.toLowerCase() === own.toLowerCase())
-      after = `Signing in with ${name} as ${identity.email} links it again.`;
+      after = relinks(identity, identity.email);
     else if (identity.email)
       after = `${name} has this person as ${identity.email}, not ${own}. Signing in there won't open this account again, and can make a new one.`;
     return `${after} Open sessions stay signed in.`;
@@ -169,12 +182,16 @@ export function useUserController() {
   function signInWays(hasPassword: boolean): string {
     const own = hasPassword ? ["Password", "email code"] : ["Email code"];
     const linked = identities.value;
-    if (!linked)
-      return identitiesError.value
+    // A link counts only while its provider is on, so it takes both reads.
+    const waitsFor = !linked
+      ? identitiesRead
+      : linked.length > 0 && !providersRead.data.value
+        ? providersRead
+        : null;
+    if (!linked || waitsFor)
+      return waitsFor?.error.value
         ? `${own.join(", ")} (couldn't load providers)`
         : "Loading…";
-    if (linked.length > 0 && providersRead.status.value === "pending")
-      return "Loading…";
     const names = linked
       .filter((item) => !isOff(item))
       .map((item) => item.provider.displayName);

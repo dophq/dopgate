@@ -87,7 +87,18 @@ GitHub sign-in is OAuth2, not OpenID Connect, so the `github` preset has its own
 
 ### Microsoft Entra ID
 
-Use your tenant's issuer, such as `https://login.microsoftonline.com/<tenant-id>/v2.0`. The multi-tenant `/common/` and `/organizations/` endpoints are refused, because anyone can get tokens from them. Entra sends no `email_verified`, so Dopgate trusts an email only when the `xms_edov` claim says your tenant owns its domain. On the app registration's **Token configuration** page, add `email` and `xms_edov` as optional claims on the ID token.
+Use your tenant's issuer, such as `https://login.microsoftonline.com/<tenant-id>/v2.0`. The multi-tenant `/common/` and `/organizations/` endpoints are refused, because anyone can get tokens from them. Entra sends no `email_verified`, so Dopgate trusts an email only when the `xms_edov` claim says your tenant owns its domain. Add both claims to the ID token in the app registration's **Manifest**:
+
+```json
+"optionalClaims": {
+  "idToken": [
+    { "name": "email", "source": null, "essential": false, "additionalProperties": [] },
+    { "name": "xms_edov", "source": null, "essential": false, "additionalProperties": [] }
+  ]
+}
+```
+
+Entra may warn that it doesn't know `xms_edov`. You can save it anyway.
 
 ## Show the buttons
 

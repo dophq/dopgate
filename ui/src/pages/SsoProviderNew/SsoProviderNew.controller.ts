@@ -112,7 +112,7 @@ export function useSsoProviderNewController() {
         allowSignup: draft.allowSignup,
         allowedDomains: splitDomains(draft.domains),
       });
-      await invalidate.ssoProvidersChanged();
+      await invalidate.ssoProviderChanged(provider);
       if (stillHere()) await openProvider(provider.id, andTest, stillHere);
     } catch (cause) {
       if (!stillHere()) return;
