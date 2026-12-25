@@ -14,9 +14,12 @@ export interface AttentionRow {
   link: { label: string; to: RouteLocationRaw };
 }
 
-const auditLog = (action: string): AttentionRow["link"] => ({
+const auditLog = (
+  action: string,
+  filters: { ipAddress?: string } = {},
+): AttentionRow["link"] => ({
   label: "Audit log",
-  to: { name: "audit", query: { action } },
+  to: { name: "audit", query: { action, ...filters } },
 });
 
 function lockedNow(accounts: number, locked: number): string {
@@ -58,7 +61,7 @@ export function describeAttention(
         tone: "crit",
         title: `${formatCount(item.count, "failed sign-in")} from one address`,
         text: `${item.address} tried ${formatCount(item.accounts, "account")} in the last 24 hours.${lockedNow(item.accounts, item.locked)}`,
-        link: auditLog("user.sign_in_failed"),
+        link: auditLog("user.sign_in_failed", { ipAddress: item.address }),
       };
     case "refresh_reused": {
       const ago = formatRelativeTime(item.lastAt, now);
@@ -98,7 +101,10 @@ export function describeAttention(
           item.emails,
           formatTimeLeft(item.lastUnlocksAt, now),
         ),
-        link: { label: "Users", to: { name: "users" } },
+        link: {
+          label: "Users",
+          to: { name: "users", query: { status: "locked" } },
+        },
       };
     case "agent_token_rejected":
       return {

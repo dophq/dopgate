@@ -47,13 +47,16 @@ export function describeVerification(result: AuditVerification): {
   return { ok: false, title: "Chain check failed", detail: `${records}.` };
 }
 
+const FILTER_KEYS = ["action", "actor", "ipAddress"] as const;
+
 const queryText = (value: unknown): string =>
   typeof value === "string" ? value : "";
 
 /**
  * Audit log controller: every change on the server, newest first, a page
- * at a time. Filter by action (exact) and by actor (ID or label); both
- * live in the address, so other pages can link to "what this user did".
+ * at a time. Filter by action (exact), by actor (ID or label) and by IP
+ * address; all of them live in the page address, so other pages can link to
+ * "what this user did".
  * A row opens the event in a drawer. "Verify chain" checks the hash chain
  * end to end, and the drawer says where the open record stands in it.
  */
@@ -64,16 +67,18 @@ export function useAuditController() {
   const action = ref(queryText(route.query.action));
   const actor = ref(queryText(route.query.actor));
   const actorQuery = useDebounced(actor, actor.value);
+  const ipAddress = ref(queryText(route.query.ipAddress));
 
   const filters = computed<AuditFilters>(() => ({
     action: action.value.trim(),
     actor: actorQuery.value.trim(),
+    ipAddress: ipAddress.value.trim(),
   }));
 
   // Keep the filters in the address, without adding history entries.
   watch(filters, (next) => {
     const query = { ...route.query };
-    for (const key of ["action", "actor"] as const) {
+    for (const key of FILTER_KEYS) {
       if (next[key]) query[key] = next[key];
       else delete query[key];
     }
@@ -103,8 +108,8 @@ export function useAuditController() {
       !feed.isPlaceholderData.value &&
       (feed.data.value?.pages.at(-1)?.nextCursor ?? null) !== null,
   );
-  const filtered = computed(
-    () => filters.value.action !== "" || filters.value.actor !== "",
+  const filtered = computed(() =>
+    FILTER_KEYS.some((key) => filters.value[key] !== ""),
   );
 
   async function reload(): Promise<void> {
@@ -132,6 +137,7 @@ export function useAuditController() {
   function clearFilters(): void {
     action.value = "";
     actor.value = "";
+    ipAddress.value = "";
   }
 
   // The drawer
@@ -174,6 +180,7 @@ export function useAuditController() {
   return {
     action,
     actor,
+    ipAddress,
     setAction,
     filtered,
     events,

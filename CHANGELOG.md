@@ -16,6 +16,8 @@ All notable changes to Dopgate are documented in this file. The format follows
 - `GET /api/v1/admin/overview` returns user and agent totals, what needs
   attention, the latest changes, server details and setup progress.
   `GET /api/v1/admin/overview/sign-ins` counts sign-ins and failures over time.
+- Filter the audit log by IP address and the users list by **Locked**. In the
+  API, `/admin/audit-events` takes `ipAddress` and `/admin/users` takes `locked`.
 
 ### Changed
 

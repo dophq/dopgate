@@ -132,8 +132,9 @@ const {
                   </RouterLink>
                 </td>
                 <td class="whitespace-nowrap px-4">
-                  <DgStatus v-if="row.active">Active</DgStatus>
-                  <DgBadge v-else tone="crit">Turned off</DgBadge>
+                  <DgBadge v-if="!row.active" tone="crit">Turned off</DgBadge>
+                  <DgBadge v-else-if="row.locked" tone="warn">Locked</DgBadge>
+                  <DgStatus v-else>Active</DgStatus>
                 </td>
                 <td
                   class="hidden whitespace-nowrap px-4 text-ink-muted lg:table-cell">
@@ -173,8 +174,9 @@ const {
                   :muted="!row.active" />
                 <span
                   class="flex flex-wrap items-center gap-x-2 gap-y-1 pl-[38px] text-sm">
-                  <DgStatus v-if="row.active">Active</DgStatus>
-                  <DgBadge v-else tone="crit">Turned off</DgBadge>
+                  <DgBadge v-if="!row.active" tone="crit">Turned off</DgBadge>
+                  <DgBadge v-else-if="row.locked" tone="warn">Locked</DgBadge>
+                  <DgStatus v-else>Active</DgStatus>
                   <DgBadge
                     v-if="!row.user.emailVerified"
                     tone="warn"

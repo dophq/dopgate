@@ -16,7 +16,8 @@ use axum::{
 /// List users
 ///
 /// Search and page through accounts, newest first. `search` matches part of
-/// the email or display name; `email` matches one whole email.
+/// the email or display name; `email` matches one whole email. `locked`
+/// finds the accounts that are locked out right now.
 #[utoipa::path(
   get,
   path = crate::constants::api::users::COLLECTION,

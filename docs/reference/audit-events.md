@@ -138,7 +138,7 @@ curl "https://auth.example.com/api/v1/admin/audit-events?action=user.signed_in&l
   -H "authorization: Bearer $TOKEN"
 ```
 
-Records come newest first, 50 per page by default and at most 200. Filter with `action` (an exact action name) and `actor` (an admin or user ID, or an actor label such as an email or `service`). Pass `nextCursor` back as `cursor` for the next page.
+Records come newest first, 50 per page by default and at most 200. Filter with `action` (an exact action name), `actor` (an admin or user ID, or an actor label such as an email or `service`), and `ipAddress` (one whole address, IPv4 or IPv6). Pass `nextCursor` back as `cursor` for the next page.
 
 ## Retention
 

@@ -125,7 +125,7 @@ pub fn resolve(
   for hop in forwarded_for.rsplit(',') {
     // An entry that is not an address means the chain cannot be trusted
     // past this point, so the last trusted hop is the best answer.
-    let Some(address) = parse_hop(hop) else {
+    let Some(address) = parse_address(hop) else {
       return Some(client);
     };
     client = address;
@@ -136,22 +136,17 @@ pub fn resolve(
   Some(client)
 }
 
-/// The visitor's address from `X-Dopgate-Client-IP`, which a backend sends
-/// with its backend key. A bare address or one with a port.
-pub fn parse_relayed(value: &str) -> Option<IpAddr> {
-  parse_hop(value)
-}
-
-/// Proxies write either a bare address or one with a port.
-fn parse_hop(hop: &str) -> Option<IpAddr> {
-  let hop = hop.trim();
-  if let Ok(address) = hop.parse::<IpAddr>() {
+/// An address in the form audit records store it. Proxies, backends and
+/// admins write either a bare address or one with a port.
+pub fn parse_address(value: &str) -> Option<IpAddr> {
+  let value = value.trim();
+  if let Ok(address) = value.parse::<IpAddr>() {
     return Some(canonical(address));
   }
-  if let Ok(socket) = hop.parse::<std::net::SocketAddr>() {
+  if let Ok(socket) = value.parse::<std::net::SocketAddr>() {
     return Some(canonical(socket.ip()));
   }
-  hop
+  value
     .strip_prefix('[')
     .and_then(|rest| rest.split_once(']'))
     .and_then(|(address, _)| address.parse::<Ipv6Addr>().ok())

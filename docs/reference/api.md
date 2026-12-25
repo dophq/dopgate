@@ -391,6 +391,7 @@ Lists users, newest first, with `200 USERS_FETCHED`.
 | `search` | Matches part of the email or display name |
 | `email` | Matches one whole email, ignoring case. Returns that user or none. `422 EMAIL_INVALID` when it isn't an email. |
 | `status` | `active` or `disabled` |
+| `locked` | `true` for users who are [locked out](/guide/rate-limits#account-lockout) right now, `false` for everyone else. It is separate from `status`, so you can send both. |
 | `cursor`, `limit` | See [Pagination](#pagination) |
 
 ### `POST /api/v1/admin/users`
@@ -558,7 +559,7 @@ Failed tries leave out people who cancelled at their provider or ran out of time
 
 ### `GET /api/v1/admin/audit-events`
 
-Admin. Audit records, newest first, with `200 AUDIT_EVENTS_FETCHED`. Query: `action`, `actor` (a user ID or actor label), `cursor`, `limit`. See [Audit events](/reference/audit-events).
+Admin. Audit records, newest first, with `200 AUDIT_EVENTS_FETCHED`. Query: `action`, `actor` (a user ID or actor label), `ipAddress` (one whole IPv4 or IPv6 address), `cursor`, `limit`. A value for `ipAddress` that isn't an address answers `400 REQUEST_INVALID`. See [Audit events](/reference/audit-events).
 
 ### `GET /api/v1/admin/audit-events/verify`
 

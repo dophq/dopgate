@@ -20,7 +20,7 @@ The sidebar has the **Dashboard** at the top and groups the other pages under **
 | Page | Path | What you do there |
 | --- | --- | --- |
 | Dashboard | `/dashboard` | See how sign-in is doing on this server. The console opens here. See [Dashboard](#dashboard). |
-| Users | `/users` | Search your app's users by email or name, filter by status, and create users. |
+| Users | `/users` | Search your app's users by email or name, filter by status or to the ones locked out right now, and create users. |
 | User | `/users/{id}` | Edit the display name, public metadata, and private metadata, and read the user metadata. See and disconnect the providers they sign in with. See and end sessions, see and revoke the user's personal tokens, and see the agents they own. Mark the email verified, send a password reset code, and turn off, turn on, or delete the account. |
 | Agents | `/agents` | Every agent and its owner, with search and a status filter. Create an agent you own, with its capabilities; its token shows once. |
 | Agent | `/agents/{id}` | The agent's owner, token, and capabilities. The owner edits it and regenerates the token; any admin turns it off, back on, or deletes it. |
@@ -32,7 +32,7 @@ The sidebar has the **Dashboard** at the top and groups the other pages under **
 | Template | `/templates/{name}` | Edit the subject, HTML, and text, copy a variable's placeholder, preview the result, send a test to the test email address, or reset to the built-in version. |
 | Settings | `/settings` | Sign-up rules, the minimum password length, codes and lockout, token lifetimes, whether users can make personal tokens and agents, and branding. The SMTP section is editable unless the server config names a server (`DOPGATE_SMTP_URL` or the config file), and has a button that sends a test email. Test emails go to root unless you save another address next to it. |
 | Signing keys | `/keys` | See the active, retiring, and retired keys. Root can rotate the key here. |
-| Audit log | `/audit` | Page through every recorded event, filter by action or actor, and verify the hash chain. |
+| Audit log | `/audit` | Page through every recorded event, filter by action, actor, or IP address, and verify the hash chain. |
 | Account | `/account` | Your own profile, password, email, and signed-in sessions. An admin without a password asks for an emailed code here to set one. |
 
 The console only shows what your role allows. Every admin manages every user and can turn off or delete any agent. Only an agent's owner edits it or regenerates its token. Only root sees the actions on the Admins page and the rotate button, and nobody can change root from the console.
@@ -59,6 +59,8 @@ After that it shows:
 | Accounts are locked | While they're locked, unless the address above accounts for them. |
 | Tries with an agent token that doesn't work | 10 or more in 24 hours with the same last four characters. |
 | A sign-in provider is off | Its client ID or secret changed, which turns it off until you test it and turn it on again. |
+
+**Failed sign-ins from one address** opens the audit log with the failed sign-ins from that address. **Accounts are locked** opens Users with the status set to **Locked**. That list has every locked account, so it can be longer than the number on the dashboard, which leaves out the ones the address above accounts for. Both filters are part of the page's address, so you can bookmark the list or send the link to another admin.
 
 Sign-in numbers come from the audit log, so they go back only as far as [your retention setting](/self-hosting/configuration#audit-retention) keeps records. Days before that say **No records**. The failed count is a little low: wrong emailed codes and emails with no account aren't recorded, and people who cancelled at their provider or ran out of time there aren't counted.
 

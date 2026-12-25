@@ -7,6 +7,7 @@ pub async fn list(
   limit: u32,
   action: Option<&str>,
   actor: Option<&str>,
+  ip_address: Option<&str>,
 ) -> Result<Vec<AuditEvent>, sqlx::Error> {
   let (time, id) = before.unwrap_or(("9999-12-31T23:59:59Z", "~"));
   sqlx::query_as(
@@ -15,6 +16,7 @@ pub async fn list(
      WHERE (created_at < $1 OR (created_at = $1 AND id < $2)) \
        AND ($3::TEXT IS NULL OR action = $3) \
        AND ($4::TEXT IS NULL OR actor_id = $4 OR actor_label = $4) \
+       AND ($6::TEXT IS NULL OR ip_address = $6) \
      ORDER BY created_at DESC, id DESC LIMIT $5",
   )
   .bind(time)
@@ -22,6 +24,7 @@ pub async fn list(
   .bind(action)
   .bind(actor)
   .bind(i64::from(limit))
+  .bind(ip_address)
   .fetch_all(pool)
   .await
 }

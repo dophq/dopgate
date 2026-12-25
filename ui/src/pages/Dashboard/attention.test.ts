@@ -28,7 +28,10 @@ describe("describeAttention", () => {
         accounts: 1,
         locked: 0,
       },
-      { name: "audit", query: { action: "user.sign_in_failed" } },
+      {
+        name: "audit",
+        query: { action: "user.sign_in_failed", ipAddress: "203.0.113.50" },
+      },
     ],
     [
       {
@@ -55,7 +58,7 @@ describe("describeAttention", () => {
         emails: ["maya@acme.dev"],
         lastUnlocksAt: "2026-12-24T12:14:00Z",
       },
-      { name: "users" },
+      { name: "users", query: { status: "locked" } },
     ],
     [
       { kind: "agent_token_rejected", count: 18, lastFour: "9F2K" },

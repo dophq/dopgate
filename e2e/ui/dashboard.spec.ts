@@ -58,7 +58,7 @@ test(
   {
     tag: ["@dashboard", "@console"],
     annotation: about(
-      "An admin adds an agent in the console and sees it under Latest changes without reloading. Five wrong passwords lock a user, and the dashboard names the account and when it unlocks. The warning opens Users.",
+      "An admin adds an agent in the console and sees it under Latest changes without reloading. Five wrong passwords lock a user, and the dashboard names the account and when it unlocks. The warning opens Users with only the locked account listed.",
     ),
   },
   async ({ page }) => {
@@ -91,11 +91,55 @@ test(
       }
       await page.reload();
     });
-    await step("The dashboard names the account, and the warning opens Users", async () => {
+    await step("The dashboard names the account, and the warning opens the locked users", async () => {
       const warning = page.getByTestId("attention-row").filter({ hasText: "An account is locked" });
       await expect(warning).toContainText(new RegExp(`${bea.email} unlocks in \\d+ minutes\\.`));
       await warning.getByRole("link", { name: "Users" }).click();
-      await expect(page).toHaveURL(/\/users$/);
+      await expect(page).toHaveURL(/\/users\?status=locked$/);
+      await expect(page.getByTestId("user-row")).toHaveCount(1);
+      await expect(page.getByTestId("user-row")).toContainText(bea.email);
+    });
+  },
+);
+
+test(
+  "a burst of failed sign-ins opens the audit log for that address",
+  {
+    tag: ["@dashboard", "@console", "@audit"],
+    annotation: about(
+      "Twenty wrong passwords come from one address and one more from another. The dashboard warns about the first address, and the warning opens the audit log with only its twenty tries.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    const gus = await app.user("gus");
+    const fail = async (address: string) => {
+      const refused = await app.api.post(
+        "/auth/login",
+        { email: gus.email, password: "not Gus's password" },
+        {
+          record: false,
+          headers: { "X-Dopgate-Backend-Key": app.serviceKey, "X-Dopgate-Client-IP": address },
+        },
+      );
+      expect(refused.status).toBe(401);
+    };
+    await step("Twenty tries fail from one address, and one from another", async () => {
+      for (let attempt = 0; attempt < 20; attempt++) await fail("203.0.113.50");
+      await fail("198.51.100.9");
+    });
+    await step("The dashboard warns about the address", async () => {
+      await openAs(page, root, "/dashboard");
+      const warning = page
+        .getByTestId("attention-row")
+        .filter({ hasText: "20 failed sign-ins from one address" });
+      await expect(warning).toContainText("203.0.113.50 tried 1 account");
+      await warning.getByRole("link", { name: "Audit log" }).click();
+    });
+    await step("The audit log lists its twenty tries and no others", async () => {
+      await expect(page.getByTestId("address-filter")).toContainText("203.0.113.50");
+      await expect(page.getByTestId("action-filter")).toContainText("user.sign_in_failed");
+      await expect(page.getByTestId("audit-row")).toHaveCount(20);
     });
   },
 );
