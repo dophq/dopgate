@@ -221,7 +221,10 @@ test(
     const ivy = await app.user("ivy");
     const filterAddress = async (address: string) => {
       await page.getByRole("button", { name: "IP address", exact: true }).click();
-      const box = page.getByLabel("Filter by IP address");
+      // The panel holds only a field, so it's a dialog and not a menu.
+      const box = page
+        .getByRole("dialog", { name: "Filter by IP address" })
+        .getByRole("searchbox", { name: "Filter by IP address" });
       await box.fill(address);
       await box.press("Enter");
     };
