@@ -84,7 +84,7 @@ test(
       root.api.get("/admin/overview"),
     );
     await step("It lists the missing email server", async () => {
-      expect(before.data.attention).toEqual([{ kind: "email_off" }]);
+      expect(before.data.attention).toEqual([{ kind: "email_off", emailServer: null }]);
     });
 
     await step("Bea's password is wrong five times", async () => {

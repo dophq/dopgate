@@ -10,7 +10,7 @@ use super::model::{
   AccountsLocked, AddressFailures, AgentTokenRejected, Change, IdleAgent, MethodProvider,
   ProviderOff, RefreshReused, SignInTotals, UserTotals,
 };
-use crate::services::audit_chain;
+use crate::services::audit_chain::{self, METADATA};
 
 const LATEST_CHANGES: i64 = 5;
 const IDLE_AGENTS: i64 = 4;
@@ -21,8 +21,11 @@ const CHANGE_ACTIONS: &[&str] = &[
   "admin.created",
   "admin.deleted",
   "admin.disabled",
+  "admin.email_changed",
   "admin.enabled",
+  "admin.password_changed",
   "admin.password_reset",
+  "admin.profile_updated",
   "admin.updated",
   "agent.created",
   "agent.deleted",
@@ -52,6 +55,8 @@ const CHANGE_ACTIONS: &[&str] = &[
   "user.updated",
 ];
 
+/// `since` also goes against when sessions expire, which has an index. A
+/// session can't be used after that, so it leaves out no one.
 pub async fn user_totals(
   connection: &mut PgConnection,
   since: DateTime<Utc>,
@@ -59,7 +64,8 @@ pub async fn user_totals(
   sqlx::query_as(
     "SELECT count(*) AS total, \
        count(*) FILTER (WHERE created_at >= $1) AS new, \
-       (SELECT count(DISTINCT user_id) FROM sessions WHERE last_used_at >= $1) AS active, \
+       (SELECT count(DISTINCT user_id) FROM sessions \
+         WHERE last_used_at >= $1 AND absolute_expires_at >= $1) AS active, \
        count(*) FILTER (WHERE email_verified_at IS NULL) AS unverified, \
        count(*) FILTER (WHERE email_verified_at IS NULL AND created_at >= $1) AS unverified_new \
      FROM users",
@@ -69,11 +75,16 @@ pub async fn user_totals(
   .await
 }
 
-/// Whether any user has ever signed in.
+/// Whether any user has ever signed in. The audit log still knows about one
+/// who was deleted, and the users table about one whose record is too old
+/// for the log.
 pub async fn any_sign_in(connection: &mut PgConnection) -> Result<bool, sqlx::Error> {
-  sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE last_sign_in_at IS NOT NULL)")
-    .fetch_one(connection)
-    .await
+  sqlx::query_scalar(
+    "SELECT EXISTS (SELECT 1 FROM users WHERE last_sign_in_at IS NOT NULL) \
+       OR EXISTS (SELECT 1 FROM audit_events WHERE action = 'user.signed_in')",
+  )
+  .fetch_one(connection)
+  .await
 }
 
 /// How many agents there are, and how many were used since `since`.
@@ -107,11 +118,12 @@ pub async fn idle_agents(
 /// The newest changes. An app that updates its users through the service
 /// key all day would push out everything its admins did, so those changes
 /// are skipped. What an event names itself wins over the row it points to,
-/// because the row may be gone or renamed.
+/// because the row may be gone or renamed. The conditions on the actor are
+/// those of the index `audit_events_changes_idx`.
 pub async fn latest_changes(connection: &mut PgConnection) -> Result<Vec<Change>, sqlx::Error> {
-  sqlx::query_as(
+  sqlx::query_as(&format!(
     "WITH latest AS ( \
-       SELECT id, action, actor_label, resource_type, resource_id, metadata::jsonb AS metadata, created_at \
+       SELECT id, action, actor_label, resource_type, resource_id, {METADATA} AS metadata, created_at \
        FROM audit_events \
        WHERE action = ANY($1) \
          AND actor_type IN ('root', 'admin', 'service', 'system') \
@@ -130,8 +142,8 @@ pub async fn latest_changes(connection: &mut PgConnection) -> Result<Vec<Change>
          END \
        ) AS subject, \
        latest.metadata->'sections' AS sections, latest.created_at \
-     FROM latest ORDER BY latest.created_at DESC, latest.id DESC",
-  )
+     FROM latest ORDER BY latest.created_at DESC, latest.id DESC"
+  ))
   .bind(CHANGE_ACTIONS)
   .bind(LATEST_CHANGES)
   .fetch_all(connection)
@@ -152,59 +164,95 @@ pub async fn admin_count(connection: &mut PgConnection) -> Result<i64, sqlx::Err
     .await
 }
 
+/// The first rows of a longer list, and how long the whole list is.
+pub struct Listed<T> {
+  pub first: Vec<T>,
+  pub total: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct WithTotal<T> {
+  #[sqlx(flatten)]
+  row: T,
+  total: i64,
+}
+
+impl<T> From<Vec<WithTotal<T>>> for Listed<T> {
+  fn from(rows: Vec<WithTotal<T>>) -> Self {
+    Self {
+      total: rows.first().map_or(0, |row| row.total),
+      first: rows.into_iter().map(|row| row.row).collect(),
+    }
+  }
+}
+
 /// Addresses with at least `at_least` failed password sign-ins since
-/// `since`, the worst first. Behind a proxy Dopgate doesn't trust, every
-/// visitor shares one address, so one with more successes than failures is
-/// ordinary traffic.
+/// `since`, to the app or the console, the worst first.
+///
+/// Behind a proxy Dopgate doesn't trust, every visitor shares one address,
+/// and most of them sign in. So an address only counts when at least as many
+/// accounts failed more often than they signed in as didn't. Comparing
+/// accounts and not tries keeps someone from hiding their guesses behind
+/// sign-ins to an account of their own.
 pub async fn address_failures(
   connection: &mut PgConnection,
   since: &str,
   now: DateTime<Utc>,
   at_least: i64,
   limit: i64,
-) -> Result<Vec<AddressFailures>, sqlx::Error> {
-  sqlx::query_as(
+) -> Result<Listed<AddressFailures>, sqlx::Error> {
+  sqlx::query_as::<_, WithTotal<AddressFailures>>(&format!(
     "WITH tries AS ( \
-       SELECT ip_address, actor_id, action = 'user.sign_in_failed' AS failed \
+       SELECT ip_address, actor_id, action LIKE 'admin.%' AS admin, \
+         action IN ('user.sign_in_failed', 'admin.sign_in_failed') AS failed \
        FROM audit_events \
        WHERE created_at >= $1 AND ip_address IS NOT NULL \
-         AND (action = 'user.signed_in' \
-           OR (action = 'user.sign_in_failed' \
-             AND metadata::jsonb->>'reason' IN ('password', 'locked'))) \
+         AND (action IN ('user.signed_in', 'admin.signed_in') \
+           OR (action IN ('user.sign_in_failed', 'admin.sign_in_failed') \
+             AND {METADATA}->>'reason' IN ('password', 'locked'))) \
+     ), accounts AS ( \
+       SELECT ip_address, actor_id, admin, count(*) FILTER (WHERE failed) AS failures, \
+         count(*) FILTER (WHERE NOT failed) AS successes \
+       FROM tries GROUP BY ip_address, actor_id, admin \
      ) \
-     SELECT ip_address AS address, \
-       count(*) FILTER (WHERE failed) AS count, \
-       count(DISTINCT actor_id) FILTER (WHERE failed) AS accounts, \
-       count(DISTINCT users.id) FILTER (WHERE failed) AS locked \
-     FROM tries LEFT JOIN users ON users.id = tries.actor_id AND users.locked_until > $2 \
+     SELECT ip_address AS address, sum(failures)::bigint AS count, \
+       count(*) FILTER (WHERE failures > 0) AS accounts, \
+       count(*) FILTER (WHERE failures > 0 AND admin) AS admins, \
+       count(COALESCE(users.id, admins.id)) FILTER (WHERE failures > 0) AS locked, \
+       count(*) OVER () AS total \
+     FROM accounts \
+     LEFT JOIN users ON NOT admin AND users.id = actor_id AND users.locked_until > $2 \
+     LEFT JOIN admins ON admin AND admins.id = actor_id AND admins.locked_until > $2 \
      GROUP BY ip_address \
-     HAVING count(*) FILTER (WHERE failed) >= $3 \
-       AND count(*) FILTER (WHERE failed) > count(*) FILTER (WHERE NOT failed) \
-     ORDER BY count DESC, address LIMIT $4",
-  )
+     HAVING sum(failures) >= $3 \
+       AND count(*) FILTER (WHERE failures > successes) \
+         >= count(*) FILTER (WHERE failures <= successes) \
+     ORDER BY count DESC, address LIMIT $4"
+  ))
   .bind(since)
   .bind(now)
   .bind(at_least)
   .bind(limit)
   .fetch_all(connection)
   .await
+  .map(Listed::from)
 }
 
 pub async fn refresh_reused(
   connection: &mut PgConnection,
   since: &str,
 ) -> Result<Option<RefreshReused>, sqlx::Error> {
-  sqlx::query_as(
+  sqlx::query_as(&format!(
     "WITH reused AS ( \
-       SELECT created_at, metadata::jsonb->>'accountId' AS account_id \
+       SELECT created_at, {METADATA}->>'accountId' AS account_id \
        FROM audit_events WHERE action = 'session.refresh_reused' AND created_at >= $1 \
      ) \
      SELECT (SELECT count(*) FROM reused) AS count, \
        COALESCE(users.email, admins.email) AS email, latest.created_at AS last_at \
      FROM (SELECT * FROM reused ORDER BY created_at DESC LIMIT 1) AS latest \
      LEFT JOIN users ON users.id = latest.account_id \
-     LEFT JOIN admins ON admins.id = latest.account_id",
-  )
+     LEFT JOIN admins ON admins.id = latest.account_id"
+  ))
   .bind(since)
   .fetch_optional(connection)
   .await
@@ -215,15 +263,16 @@ pub async fn locked_admins(
   connection: &mut PgConnection,
   now: DateTime<Utc>,
   limit: i64,
-) -> Result<Vec<(String, DateTime<Utc>)>, sqlx::Error> {
-  sqlx::query_as(
-    "SELECT email, locked_until FROM admins WHERE locked_until > $1 \
+) -> Result<Listed<(String, DateTime<Utc>)>, sqlx::Error> {
+  sqlx::query_as::<_, WithTotal<(String, DateTime<Utc>)>>(
+    "SELECT email, locked_until, count(*) OVER () AS total FROM admins WHERE locked_until > $1 \
      ORDER BY locked_until DESC, email LIMIT $2",
   )
   .bind(now)
   .bind(limit)
   .fetch_all(connection)
   .await
+  .map(Listed::from)
 }
 
 /// Locked users, apart from those that `addresses` tried since `since`.
@@ -255,37 +304,36 @@ pub async fn agent_tokens_rejected(
   since: &str,
   at_least: i64,
   limit: i64,
-) -> Result<Vec<AgentTokenRejected>, sqlx::Error> {
-  sqlx::query_as(
-    "SELECT count(*) AS count, metadata::jsonb->>'lastFour' AS last_four \
+) -> Result<Listed<AgentTokenRejected>, sqlx::Error> {
+  sqlx::query_as::<_, WithTotal<AgentTokenRejected>>(&format!(
+    "SELECT count(*) AS count, {METADATA}->>'lastFour' AS last_four, count(*) OVER () AS total \
      FROM audit_events \
      WHERE action = 'agent.token_rejected' AND created_at >= $1 \
-       AND metadata::jsonb->>'lastFour' IS NOT NULL \
+       AND {METADATA}->>'lastFour' IS NOT NULL \
      GROUP BY last_four HAVING count(*) >= $2 \
-     ORDER BY count DESC, last_four LIMIT $3",
-  )
+     ORDER BY count DESC, last_four LIMIT $3"
+  ))
   .bind(since)
   .bind(at_least)
   .bind(limit)
   .fetch_all(connection)
   .await
+  .map(Listed::from)
 }
 
-/// Providers that are off because their credentials changed, going by the
-/// last time each one was turned on or off.
-pub async fn providers_off(connection: &mut PgConnection) -> Result<Vec<ProviderOff>, sqlx::Error> {
-  sqlx::query_as(
-    "SELECT providers.id, providers.display_name AS name FROM sso_providers AS providers \
-     JOIN LATERAL ( \
-       SELECT metadata::jsonb->>'reason' AS reason FROM audit_events \
-       WHERE action IN ('sso_provider.enabled', 'sso_provider.disabled') \
-         AND resource_id = providers.id \
-       ORDER BY created_at DESC, id DESC LIMIT 1 \
-     ) AS switched ON switched.reason = 'credentials_changed' \
-     WHERE NOT providers.enabled ORDER BY providers.created_at, providers.id",
+/// Providers that are off because their credentials changed.
+pub async fn providers_off(
+  connection: &mut PgConnection,
+  limit: i64,
+) -> Result<Listed<ProviderOff>, sqlx::Error> {
+  sqlx::query_as::<_, WithTotal<ProviderOff>>(
+    "SELECT id, display_name AS name, count(*) OVER () AS total FROM sso_providers \
+     WHERE off_reason = 'credentials_changed' ORDER BY created_at, id LIMIT $1",
   )
+  .bind(limit)
   .fetch_all(connection)
   .await
+  .map(Listed::from)
 }
 
 /// Where a range and the one before it start and end.
@@ -300,9 +348,22 @@ pub struct Bounds {
   pub previous_ends_at: DateTime<Utc>,
 }
 
+/// Whether Postgres has a time zone of this name. `AT TIME ZONE` alone also
+/// takes offsets such as `+07:00`, and reads them as hours west of UTC.
+pub async fn is_time_zone(
+  connection: &mut PgConnection,
+  name: &str,
+) -> Result<bool, sqlx::Error> {
+  sqlx::query_scalar(
+    "SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE lower(name) = lower($1))",
+  )
+  .bind(name)
+  .fetch_one(connection)
+  .await
+}
+
 /// The bounds of `bars` bars of one `unit` each, the last one holding
 /// `now`. Postgres knows the time zones, so it works out where days start.
-/// It answers a zone it doesn't know with an error of class 22.
 pub async fn bounds(
   connection: &mut PgConnection,
   now: DateTime<Utc>,
@@ -329,8 +390,12 @@ pub async fn bounds(
 
 /// A sign-in or a failure worth counting. Someone who changes their mind at
 /// the provider, or takes too long there, didn't fail to sign in.
-const COUNTED: &str = "(action = 'user.signed_in' OR (action = 'user.sign_in_failed' \
-  AND COALESCE(metadata::jsonb->>'reason', '') NOT IN ('cancelled', 'expired')))";
+fn counted() -> String {
+  format!(
+    "(action = 'user.signed_in' OR (action = 'user.sign_in_failed' \
+     AND COALESCE({METADATA}->>'reason', '') NOT IN ('cancelled', 'expired')))"
+  )
+}
 
 /// What the sign-ins of a [`SignInGroup`] have in common, next to how they
 /// ended.
@@ -378,12 +443,13 @@ pub async fn sign_in_groups(
          extract(isodow FROM local)::int AS weekday, extract(hour FROM local)::int AS hour, \
          metadata->>'method' AS method, metadata->>'providerId' AS provider_id, \
          CASE WHEN failed THEN COALESCE(metadata->>'reason', 'failed') END AS reason \
-       FROM (SELECT action = 'user.sign_in_failed' AS failed, metadata::jsonb AS metadata, \
+       FROM (SELECT action = 'user.sign_in_failed' AS failed, {METADATA} AS metadata, \
            created_at::timestamptz AT TIME ZONE $4 AS local \
          FROM audit_events \
-         WHERE created_at >= $1 AND created_at <= $2 AND {COUNTED}) AS counted) AS cut \
+         WHERE created_at >= $1 AND created_at <= $2 AND {}) AS counted) AS cut \
      GROUP BY GROUPING SETS ((failed, bar), (failed, weekday, hour), \
-       (failed, method, provider_id), (failed, reason))"
+       (failed, method, provider_id), (failed, reason))",
+    counted()
   ))
   .bind(audit_chain::timestamp(from))
   .bind(audit_chain::timestamp(to))
@@ -401,7 +467,8 @@ pub async fn sign_in_totals(
   sqlx::query_as(&format!(
     "SELECT count(*) FILTER (WHERE action = 'user.signed_in') AS signed_in, \
        count(*) FILTER (WHERE action <> 'user.signed_in') AS failed \
-     FROM audit_events WHERE created_at >= $1 AND created_at < $2 AND {COUNTED}"
+     FROM audit_events WHERE created_at >= $1 AND created_at < $2 AND {}",
+    counted()
   ))
   .bind(audit_chain::timestamp(from))
   .bind(audit_chain::timestamp(to))

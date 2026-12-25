@@ -155,16 +155,31 @@ pub async fn smtp(state: &AppState) -> Result<Option<SmtpConfig>, HttpError> {
   }))
 }
 
-/// The host [`smtp`] would send through, without reading the password, so an
-/// unreadable one doesn't get in the way.
-pub async fn smtp_host(
+/// Where [`smtp`] would send mail.
+pub struct MailServer {
+  pub host: String,
+  /// False when the saved password can't be decrypted, so every send fails.
+  pub can_send: bool,
+}
+
+/// The server [`smtp`] would use. An unreadable password is part of the
+/// answer here and not an error.
+pub async fn mail_server(
   state: &AppState,
   executor: impl PgExecutor<'_>,
-) -> Result<Option<String>, HttpError> {
-  if server_smtp(state) {
-    return Ok(state.config.smtp.host.clone());
+) -> Result<Option<MailServer>, HttpError> {
+  if let Some(host) = &state.config.smtp.host {
+    return Ok(Some(MailServer {
+      host: host.clone(),
+      can_send: true,
+    }));
   }
-  Ok(section::<StoredSmtp>(executor, SMTP).await?.host)
+  let stored: StoredSmtp = section(executor, SMTP).await?;
+  let can_send = stored
+    .password
+    .as_deref()
+    .is_none_or(|sealed| decrypt_smtp_password(state, sealed).is_some());
+  Ok(stored.host.map(|host| MailServer { host, can_send }))
 }
 
 /// Whether `DOPGATE_SMTP_URL` or the config file names a server. When it does,
@@ -218,24 +233,27 @@ fn smtp_password_box(service_key: &str) -> SecretBox {
   SecretBox::new(service_key, SMTP_PASSWORD_PURPOSE)
 }
 
+fn decrypt_smtp_password(
+  state: &AppState,
+  sealed: &str,
+) -> Option<zeroize::Zeroizing<String>> {
+  let key = state.config.service_key.as_ref()?;
+  smtp_password_box(key).open(sealed).ok()
+}
+
 fn open_smtp_password(
   state: &AppState,
   sealed: &str,
 ) -> Result<zeroize::Zeroizing<String>, HttpError> {
-  state
-    .config
-    .service_key
-    .as_ref()
-    .and_then(|key| smtp_password_box(key).open(sealed).ok())
-    .ok_or_else(|| {
-      tracing::warn!(
-        "the saved SMTP password can't be decrypted: DOPGATE_SERVICE_KEY was removed or changed"
-      );
-      HttpError::bad_request(
-        SMTP_PASSWORD_UNREADABLE,
-        "The saved SMTP password can't be read because DOPGATE_SERVICE_KEY was removed or changed. Enter the password again in Settings.",
-      )
-    })
+  decrypt_smtp_password(state, sealed).ok_or_else(|| {
+    tracing::warn!(
+      "the saved SMTP password can't be decrypted: DOPGATE_SERVICE_KEY was removed or changed"
+    );
+    HttpError::bad_request(
+      SMTP_PASSWORD_UNREADABLE,
+      "The saved SMTP password can't be read because DOPGATE_SERVICE_KEY was removed or changed. Enter the password again in Settings.",
+    )
+  })
 }
 
 pub async fn update(
