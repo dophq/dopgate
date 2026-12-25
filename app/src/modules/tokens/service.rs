@@ -45,8 +45,9 @@ impl Rejected {
 
 /// Record a token that matched nothing, never the token itself. A `dgp_` or
 /// `dga_` token keeps its last four characters, which match what the token
-/// lists show. Anything else keeps nothing: it may be a password pasted
-/// into the wrong field, and its tail has no business in the audit log.
+/// lists show, unless they hold a character no token has. Anything else
+/// keeps nothing: it may be a password pasted into the wrong field, and its
+/// tail has no business in the audit log.
 async fn record_rejection(
   state: &AppState,
   kind: Rejected,
@@ -59,15 +60,15 @@ async fn record_rejection(
   let metadata = match kind {
     Rejected::Unknown => serde_json::json!({ "kind": kind.as_str() }),
     Rejected::Personal | Rejected::Agent => {
-      let last_four: String = presented
-        .chars()
-        .rev()
-        .take(4)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-      serde_json::json!({ "kind": kind.as_str(), "lastFour": last_four })
+      let last_four = presented
+        .len()
+        .checked_sub(4)
+        .and_then(|start| presented.get(start..))
+        .filter(|end| end.bytes().all(token::is_token_byte));
+      match last_four {
+        Some(last_four) => serde_json::json!({ "kind": kind.as_str(), "lastFour": last_four }),
+        None => serde_json::json!({ "kind": kind.as_str() }),
+      }
     }
   };
   audit::service::record_now(
