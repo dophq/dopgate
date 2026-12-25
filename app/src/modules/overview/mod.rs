@@ -1,5 +1,6 @@
 use crate::state::AppState;
 use axum::{Router, routing::get};
+mod attention;
 pub mod controller;
 pub mod doc;
 pub mod error;

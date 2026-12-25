@@ -68,3 +68,41 @@ test(
     });
   },
 );
+
+test(
+  "the overview reports locked accounts and missing email",
+  {
+    tag: ["@overview"],
+    annotation: about(
+      "Once a user has signed in, the overview's attention list says that email only reaches the server log. A user who gets their password wrong too often is listed as locked, with the time the lock ends.",
+    ),
+  },
+  async () => {
+    const root = await app.root();
+    const bea = await app.user("bea");
+    const before = await step("GET /admin/overview after a sign-in without an email server", () =>
+      root.api.get("/admin/overview"),
+    );
+    await step("It lists the missing email server", async () => {
+      expect(before.data.attention).toEqual([{ kind: "email_off" }]);
+    });
+
+    await step("Bea's password is wrong five times", async () => {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const refused = await app.api.post("/auth/login", {
+          email: bea.email,
+          password: "not Bea's password",
+        });
+        expect(refused.status).toBe(401);
+      }
+    });
+    const after = await step("GET /admin/overview again", () => root.api.get("/admin/overview"));
+    await step("It names Bea's account and when it unlocks", async () => {
+      const locked = after.data.attention.find(
+        (item: { kind: string }) => item.kind === "accounts_locked",
+      );
+      expect(locked).toMatchObject({ count: 1, emails: [bea.email] });
+      expect(Date.parse(locked.lastUnlocksAt)).toBeGreaterThan(Date.now());
+    });
+  },
+);
