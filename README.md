@@ -140,7 +140,29 @@ included. Next, [add Dopgate to your app](docs/guide/add-to-your-app.md).
 
 Compose builds the image from your clone. To skip the build, use a release from
 [Docker Hub](https://hub.docker.com/r/dopbase/dopgate) with a PostgreSQL you
-already run:
+already run.
+
+Do steps 1 to 3 of the [quick start](#quick-start), then store your PostgreSQL
+URL, `postgres://USER:PASSWORD@HOST:5432/DATABASE`. The first command asks for it:
+
+```bash
+dopbase secret set DOPGATE_DATABASE_URL
+
+dopbase run -- docker run -d --name dopgate -p 8850:8850 \
+  -e DOPGATE_DATABASE_URL \
+  -e DOPGATE_PUBLIC_URL \
+  -e DOPGATE_ROOT_EMAIL \
+  -e DOPGATE_SERVICE_KEY \
+  dopbase/dopgate:latest
+
+docker logs dopgate
+```
+
+An `-e` with only a name takes its value from Dopbase, so the password stays out
+of your shell history. To pass another setting, store it and add its name.
+
+<details>
+<summary>Run it without Dopbase</summary>
 
 ```bash
 docker run -d --name dopgate -p 8850:8850 \
@@ -151,6 +173,8 @@ docker run -d --name dopgate -p 8850:8850 \
 
 docker logs dopgate
 ```
+
+</details>
 
 Pin a version tag in production. The [Docker image page](docs/self-hosting/docker.md)
 covers tags and one-off commands, and [running with your app's stack](docs/self-hosting/with-your-app.md)
