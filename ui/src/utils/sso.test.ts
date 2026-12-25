@@ -113,6 +113,8 @@ describe("issuerProblem", () => {
     "http://id.acme.com",
     "https://id.acme.com/?realm=main",
     "https://id.acme.com/#main",
+    "https://id.acme.com?",
+    "https://id.acme.com/#",
   ])("refuses %j", (typed) => {
     expect(issuerProblem(typed)).toContain("Enter an https:// address");
   });
