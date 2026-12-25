@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 
 use crate::support::{PASSWORD, ROOT_EMAIL, TestApp, use_smtp};
 
+mod attention;
+
 async fn overview(app: &TestApp) -> Overview {
   service::overview(&app.state, Utc::now()).await.unwrap()
 }
@@ -79,9 +81,12 @@ async fn insert_agent(
   .unwrap();
 }
 
+#[derive(Default)]
 struct Record<'a> {
   action: &'a str,
   actor: (&'a str, &'a str),
+  actor_id: Option<&'a str>,
+  address: Option<&'a str>,
   resource: (&'a str, &'a str),
   metadata: Value,
   at: DateTime<Utc>,
@@ -98,12 +103,12 @@ async fn record(
     &audit_chain::AuditEntry {
       id: &format!("aud_{}", ulid::Ulid::new()),
       actor_type: record.actor.0,
-      actor_id: None,
+      actor_id: record.actor_id,
       actor_label: Some(record.actor.1),
       action: record.action,
       resource_type: Some(record.resource.0),
       resource_id: Some(record.resource.1),
-      ip_address: None,
+      ip_address: record.address,
       metadata: &record.metadata.to_string(),
       created_at: &audit_chain::timestamp(record.at),
     },
@@ -222,6 +227,7 @@ async fn latest_changes_skip_sign_ins_and_what_the_backend_did_to_users() {
         resource,
         metadata: json!({}),
         at: Utc::now() - TimeDelta::minutes(minutes),
+        ..Record::default()
       },
     )
     .await;
@@ -259,6 +265,7 @@ async fn latest_changes_stop_at_the_newest_five() {
         resource: ("email_template", &format!("template-{minutes}")),
         metadata: json!({}),
         at: Utc::now() - TimeDelta::minutes(minutes),
+        ..Record::default()
       },
     )
     .await;

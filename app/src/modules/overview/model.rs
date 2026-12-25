@@ -8,6 +8,8 @@ use utoipa::ToSchema;
 pub struct Overview {
   pub users: UserTotals,
   pub agents: AgentTotals,
+  /// What needs an admin's attention now, most urgent first.
+  pub attention: Vec<Attention>,
   /// The newest changes made by admins, the backend, setup and the CLI.
   /// Sign-ins are left out, and so are changes the service key made to
   /// users.
@@ -49,6 +51,80 @@ pub struct IdleAgent {
   pub name: String,
   /// Null for an agent that was never used.
   pub last_used_at: Option<DateTime<Utc>>,
+}
+
+/// One thing that needs attention, told apart by `kind`.
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Attention {
+  /// Users sign in, but email only reaches the server log.
+  EmailOff,
+  AddressFailures(AddressFailures),
+  RefreshReused(RefreshReused),
+  AdminLocked(AdminLocked),
+  AccountsLocked(AccountsLocked),
+  AgentTokenRejected(AgentTokenRejected),
+  ProviderOff(ProviderOff),
+}
+
+/// An address with a burst of failed password sign-ins in the last 24
+/// hours, and more failures than successes.
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AddressFailures {
+  pub address: String,
+  pub count: i64,
+  /// How many accounts it tried.
+  pub accounts: i64,
+  /// How many of those accounts are locked now.
+  pub locked: i64,
+}
+
+/// Refresh tokens used a second time in the last 24 hours. Dopgate ended
+/// those sessions.
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshReused {
+  pub count: i64,
+  /// Whose session the latest one was. Null when the account is gone.
+  pub email: Option<String>,
+  pub last_at: String,
+}
+
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdminLocked {
+  pub email: String,
+  /// How many wrong passwords in a row lock an account.
+  pub attempts: u32,
+  pub unlocks_at: DateTime<Utc>,
+}
+
+/// Locked users that no `address_failures` entry accounts for.
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountsLocked {
+  pub count: i64,
+  /// Up to two of them, the last to unlock first.
+  pub emails: Vec<String>,
+  /// When the last of them unlocks.
+  pub last_unlocks_at: DateTime<Utc>,
+}
+
+/// A wrong agent token presented again and again in the last 24 hours.
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTokenRejected {
+  pub count: i64,
+  pub last_four: String,
+}
+
+/// A sign-in provider that new credentials turned off.
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderOff {
+  pub id: String,
+  pub name: String,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]

@@ -6,7 +6,10 @@
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
-use super::model::{Change, IdleAgent, UserTotals};
+use super::model::{
+  AccountsLocked, AddressFailures, AgentTokenRejected, Change, IdleAgent, ProviderOff,
+  RefreshReused, UserTotals,
+};
 
 const LATEST_CHANGES: i64 = 5;
 const IDLE_AGENTS: i64 = 4;
@@ -146,4 +149,140 @@ pub async fn admin_count(connection: &mut PgConnection) -> Result<i64, sqlx::Err
   sqlx::query_scalar("SELECT count(*) FROM admins")
     .fetch_one(connection)
     .await
+}
+
+/// Addresses with at least `at_least` failed password sign-ins since
+/// `since`, the worst first. Behind a proxy Dopgate doesn't trust, every
+/// visitor shares one address, so one with more successes than failures is
+/// ordinary traffic.
+pub async fn address_failures(
+  connection: &mut PgConnection,
+  since: &str,
+  now: DateTime<Utc>,
+  at_least: i64,
+  limit: i64,
+) -> Result<Vec<AddressFailures>, sqlx::Error> {
+  sqlx::query_as(
+    "WITH tries AS ( \
+       SELECT ip_address, actor_id, action = 'user.sign_in_failed' AS failed \
+       FROM audit_events \
+       WHERE created_at >= $1 AND ip_address IS NOT NULL \
+         AND (action = 'user.signed_in' \
+           OR (action = 'user.sign_in_failed' \
+             AND metadata::jsonb->>'reason' IN ('password', 'locked'))) \
+     ) \
+     SELECT ip_address AS address, \
+       count(*) FILTER (WHERE failed) AS count, \
+       count(DISTINCT actor_id) FILTER (WHERE failed) AS accounts, \
+       count(DISTINCT users.id) FILTER (WHERE failed) AS locked \
+     FROM tries LEFT JOIN users ON users.id = tries.actor_id AND users.locked_until > $2 \
+     GROUP BY ip_address \
+     HAVING count(*) FILTER (WHERE failed) >= $3 \
+       AND count(*) FILTER (WHERE failed) > count(*) FILTER (WHERE NOT failed) \
+     ORDER BY count DESC, address LIMIT $4",
+  )
+  .bind(since)
+  .bind(now)
+  .bind(at_least)
+  .bind(limit)
+  .fetch_all(connection)
+  .await
+}
+
+pub async fn refresh_reused(
+  connection: &mut PgConnection,
+  since: &str,
+) -> Result<Option<RefreshReused>, sqlx::Error> {
+  sqlx::query_as(
+    "WITH reused AS ( \
+       SELECT created_at, metadata::jsonb->>'accountId' AS account_id \
+       FROM audit_events WHERE action = 'session.refresh_reused' AND created_at >= $1 \
+     ) \
+     SELECT (SELECT count(*) FROM reused) AS count, \
+       COALESCE(users.email, admins.email) AS email, latest.created_at AS last_at \
+     FROM (SELECT * FROM reused ORDER BY created_at DESC LIMIT 1) AS latest \
+     LEFT JOIN users ON users.id = latest.account_id \
+     LEFT JOIN admins ON admins.id = latest.account_id",
+  )
+  .bind(since)
+  .fetch_optional(connection)
+  .await
+}
+
+/// The email and unlock time of locked admins, the last to unlock first.
+pub async fn locked_admins(
+  connection: &mut PgConnection,
+  now: DateTime<Utc>,
+  limit: i64,
+) -> Result<Vec<(String, DateTime<Utc>)>, sqlx::Error> {
+  sqlx::query_as(
+    "SELECT email, locked_until FROM admins WHERE locked_until > $1 \
+     ORDER BY locked_until DESC, email LIMIT $2",
+  )
+  .bind(now)
+  .bind(limit)
+  .fetch_all(connection)
+  .await
+}
+
+/// Locked users, apart from those that `addresses` tried since `since`.
+pub async fn accounts_locked(
+  connection: &mut PgConnection,
+  since: &str,
+  now: DateTime<Utc>,
+  addresses: &[&str],
+) -> Result<Option<AccountsLocked>, sqlx::Error> {
+  sqlx::query_as(
+    "SELECT count(*) AS count, \
+       (array_agg(email ORDER BY locked_until DESC, email))[1:2] AS emails, \
+       max(locked_until) AS last_unlocks_at \
+     FROM users WHERE locked_until > $1 AND NOT EXISTS ( \
+       SELECT 1 FROM audit_events \
+       WHERE action = 'user.sign_in_failed' AND created_at >= $2 \
+         AND ip_address = ANY($3) AND actor_id = users.id) \
+     HAVING count(*) > 0",
+  )
+  .bind(now)
+  .bind(since)
+  .bind(addresses)
+  .fetch_optional(connection)
+  .await
+}
+
+pub async fn agent_tokens_rejected(
+  connection: &mut PgConnection,
+  since: &str,
+  at_least: i64,
+  limit: i64,
+) -> Result<Vec<AgentTokenRejected>, sqlx::Error> {
+  sqlx::query_as(
+    "SELECT count(*) AS count, metadata::jsonb->>'lastFour' AS last_four \
+     FROM audit_events \
+     WHERE action = 'agent.token_rejected' AND created_at >= $1 \
+       AND metadata::jsonb->>'lastFour' IS NOT NULL \
+     GROUP BY last_four HAVING count(*) >= $2 \
+     ORDER BY count DESC, last_four LIMIT $3",
+  )
+  .bind(since)
+  .bind(at_least)
+  .bind(limit)
+  .fetch_all(connection)
+  .await
+}
+
+/// Providers that are off because their credentials changed, going by the
+/// last time each one was turned on or off.
+pub async fn providers_off(connection: &mut PgConnection) -> Result<Vec<ProviderOff>, sqlx::Error> {
+  sqlx::query_as(
+    "SELECT providers.id, providers.display_name AS name FROM sso_providers AS providers \
+     JOIN LATERAL ( \
+       SELECT metadata::jsonb->>'reason' AS reason FROM audit_events \
+       WHERE action IN ('sso_provider.enabled', 'sso_provider.disabled') \
+         AND resource_id = providers.id \
+       ORDER BY created_at DESC, id DESC LIMIT 1 \
+     ) AS switched ON switched.reason = 'credentials_changed' \
+     WHERE NOT providers.enabled ORDER BY providers.created_at, providers.id",
+  )
+  .fetch_all(connection)
+  .await
 }

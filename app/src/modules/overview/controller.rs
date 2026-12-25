@@ -9,8 +9,8 @@ use axum::extract::State;
 /// Read the overview
 ///
 /// Return the numbers behind the console's dashboard: user and agent
-/// totals, the newest changes, server details, and how far setup has come.
-/// "New", "active" and "used" look at the last 7 days.
+/// totals, what needs attention, the newest changes, server details, and how
+/// far setup has come. "New", "active" and "used" look at the last 7 days.
 #[utoipa::path(
   get,
   path = crate::constants::api::overview::ROOT,

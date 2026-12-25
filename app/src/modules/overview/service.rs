@@ -1,6 +1,6 @@
 use chrono::{DateTime, TimeDelta, Utc};
 
-use super::{model::*, repository};
+use super::{attention, model::*, repository};
 use crate::{
   http::HttpError,
   modules::{
@@ -42,6 +42,8 @@ pub async fn overview(
     first_sign_in: repository::any_sign_in(&mut connection).await?,
     has_agent: agents.total > 0,
   };
+  let email_off = setup.first_sign_in && !setup.email_ready;
+  let attention = attention::find(&mut connection, now, email_off).await?;
   let server = ServerDetails {
     version: env!("CARGO_PKG_VERSION"),
     email_server,
@@ -52,6 +54,7 @@ pub async fn overview(
   Ok(Overview {
     users,
     agents,
+    attention,
     changes,
     server,
     setup,

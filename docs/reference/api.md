@@ -515,9 +515,22 @@ Admin. The totals behind the console's dashboard, with `200 OVERVIEW_FETCHED`. N
 | --- | --- |
 | `users` | `total`, `new`, `active` (users with a session used in that time, signed out since or not), `unverified`, and `unverifiedNew` |
 | `agents` | `total`, `used`, and `idle`: up to four agents over 30 days old that went unused for the last 30, with `id`, `name`, and `lastUsedAt` (null if never used). Agents that are turned off are left out. |
+| `attention` | What needs an admin's attention now, most urgent first. Each entry has a `kind`. |
 | `changes` | The newest five changes, from the audit log: `id`, `action`, `actor`, `subject` (the email or name of what changed, or null), `sections` (for `settings.updated`), and `createdAt`. Sign-ins are left out, and so are changes the service key made to users. |
 | `server` | `version`, `emailServer` (null while email goes to the server log), `signupOpen`, `signingKeyCreatedAt`, and `admins` |
 | `setup` | `rootEmail`, `emailReady`, `appNamed`, `firstSignIn`, and `hasAgent` |
+
+These are the kinds of `attention` entry. The ones that count events look at the last 24 hours, and no kind of event adds more than three entries.
+
+| Kind | Listed when | Other fields |
+| --- | --- | --- |
+| `email_off` | No email server is set, and a user has signed in at least once | |
+| `address_failures` | One address had 20 or more wrong passwords or tries on locked accounts, and more of them than successful sign-ins | `address`, `count`, `accounts` (how many it tried), and `locked` (how many of those are locked now) |
+| `refresh_reused` | A refresh token was used a second time | `count`, `lastAt`, and `email` of the latest account (null if it was deleted) |
+| `admin_locked` | Root or an admin is locked out | `email`, `attempts` (wrong passwords in a row that lock an account), and `unlocksAt` |
+| `accounts_locked` | Users are locked out, other than those an `address_failures` entry covers | `count`, up to two `emails`, and `lastUnlocksAt` |
+| `agent_token_rejected` | The same wrong agent token was tried 10 or more times | `count` and `lastFour`, the end of that token |
+| `provider_off` | A sign-in provider went off because its credentials changed, until it is turned on again | `id` and `name` |
 
 ## Audit
 
