@@ -76,14 +76,17 @@ beforeEach(() => {
   });
 });
 
-async function mountAs(viewer = root, target: AdminUser = maya) {
+async function mountPage(viewer = root, target: AdminUser = maya) {
   shown = target;
   route.params = { id: target.id };
   signInAs(viewer);
-  const { controller } = mountController(useUserController);
+  const mounted = mountController(useUserController);
   await settle();
-  return controller;
+  return mounted;
 }
+
+const mountAs = async (...args: Parameters<typeof mountPage>) =>
+  (await mountPage(...args)).controller;
 
 describe("useUserController", () => {
   it("loads the user, sessions and metadata drafts", async () => {
@@ -355,6 +358,36 @@ describe("useUserController", () => {
     await c.confirm();
     expect(adminApi.deleteUser).toHaveBeenCalledWith(maya.id);
     expect(push).toHaveBeenCalledWith({ name: "users" });
+  });
+
+  it("leaves an admin alone who left before the delete was done", async () => {
+    const { promise, resolve } = deferred<null>();
+    vi.mocked(adminApi.deleteUser).mockReturnValue(promise);
+    const { controller, unmount } = await mountPage();
+    controller.ask("delete");
+    const deleting = controller.confirm();
+    unmount();
+    resolve(null);
+    await deleting;
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps the page and its drafts when reading the user again fails", async () => {
+    const c = await mountAs();
+    c.displayName.value = "Maya P";
+    vi.mocked(adminApi.fetchUser).mockRejectedValue(new TypeError());
+    await c.reload();
+    expect(c.loadError.value).toBeNull();
+    expect(c.displayName.value).toBe("Maya P");
+  });
+
+  it("says so when the user was deleted meanwhile", async () => {
+    const c = await mountAs();
+    vi.mocked(adminApi.fetchUser).mockRejectedValue(
+      apiError(404, "NOT_FOUND", "No user has this ID."),
+    );
+    await c.reload();
+    expect(c.loadError.value).toBe("No user has this ID.");
   });
 
   it("keeps the dialog open with the server's reason when it refuses", async () => {

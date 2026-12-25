@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@pinia/colada";
 import { errorMessage, hasCode } from "~/services/api";
@@ -62,8 +62,11 @@ export function useUserController() {
   const agentsRead = useQuery(() => userAgentsQuery(id.value));
 
   const user = computed<AdminUser | null>(() => userRead.data.value ?? null);
+  // A failed refresh keeps the page and its drafts, unless the user is gone.
   const loadError = computed(() =>
-    userRead.error.value && !userRead.isLoading.value
+    userRead.error.value &&
+    !userRead.isLoading.value &&
+    (!user.value || hasCode(userRead.error.value, "NOT_FOUND"))
       ? errorMessage(userRead.error.value, "Couldn't load this user.")
       : null,
   );
@@ -440,6 +443,10 @@ export function useUserController() {
     if (!busy.value) confirming.value = null;
   }
 
+  // An admin who opens another page during a delete stays there.
+  let left = false;
+  onBeforeUnmount(() => (left = true));
+
   async function confirm(): Promise<void> {
     const kind = confirming.value;
     if (!kind || busy.value) return;
@@ -460,7 +467,7 @@ export function useUserController() {
         await deleteUser(id.value);
         confirming.value = null;
         void invalidate.usersChanged();
-        await router.push({ name: "users" });
+        if (!left) await router.push({ name: "users" });
         return;
       }
       confirming.value = null;
