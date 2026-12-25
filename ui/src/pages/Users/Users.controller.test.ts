@@ -1,3 +1,4 @@
+import { reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as adminApi from "~/services/admin.api";
 import { mountController, settle } from "~/tests/mount-controller";
@@ -13,8 +14,15 @@ import {
 const ada = userFixture({ id: "usr_ada", email: "ada@example.com" });
 import { useUsersController } from "./Users.controller";
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("vue-router", () => ({ useRouter: () => ({ push }) }));
+const { push, replace, address } = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  address: {} as { route: { query: Record<string, string> } },
+}));
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push, replace }),
+  useRoute: () => address.route,
+}));
 vi.mock("~/services/admin.api", async (original) => ({
   ...(await original<typeof adminApi>()),
   listUsers: vi.fn(),
@@ -25,6 +33,10 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  address.route = reactive({ query: {} });
+  replace.mockImplementation(({ query }) => {
+    address.route.query = query;
+  });
   vi.mocked(adminApi.listUsers).mockResolvedValue({
     items: [ada, maya],
     nextCursor: null,
@@ -73,6 +85,31 @@ describe("useUsersController", () => {
       expect.any(AbortSignal),
     );
     expect(c.filtered.value).toBe(true);
+  });
+
+  it("opens on the locked accounts when the address asks for them", async () => {
+    address.route.query = { status: "locked" };
+    await mountAs();
+    expect(vi.mocked(adminApi.listUsers).mock.calls.map(([f]) => f)).toEqual([
+      { search: "", status: "locked" },
+    ]);
+  });
+
+  it("lists everyone when the address has a status that doesn't exist", async () => {
+    address.route.query = { status: "banned" };
+    const c = await mountAs();
+    expect(vi.mocked(adminApi.listUsers).mock.calls.map(([f]) => f)).toEqual([
+      { search: "", status: null },
+    ]);
+    expect(c.filtered.value).toBe(false);
+  });
+
+  it("keeps the status filter in the address until it is cleared", async () => {
+    const c = await mountAs();
+    c.statusFilter.value = "locked";
+    expect(replace).toHaveBeenLastCalledWith({ query: { status: "locked" } });
+    c.statusFilter.value = null;
+    expect(replace).toHaveBeenLastCalledWith({ query: {} });
   });
 
   it("opens a user from their row", async () => {

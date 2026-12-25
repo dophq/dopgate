@@ -25,6 +25,7 @@ import type {
   TemplateContent,
   TemplateName,
   TemplateSummary,
+  UserStatus,
 } from "./types";
 
 /** Admin endpoints. Root-only calls say so. */
@@ -53,7 +54,8 @@ export function fetchSignIns(
 
 export interface UserFilters {
   search: string;
-  status: "active" | "disabled" | null;
+  /** `locked` is any account locked out right now, turned off or not. */
+  status: UserStatus | "locked" | null;
 }
 
 export const PAGE_SIZE = 50;
@@ -63,10 +65,12 @@ export function listUsers(
   cursor: string | null,
   signal?: AbortSignal,
 ): Promise<Page<AdminUser>> {
+  const locked = filters.status === "locked";
   return api("/admin/users", {
     query: {
       search: filters.search.trim(),
-      status: filters.status,
+      status: locked ? null : filters.status,
+      locked: locked || null,
       cursor,
       limit: PAGE_SIZE,
     },

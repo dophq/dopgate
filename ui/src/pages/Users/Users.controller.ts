@@ -1,5 +1,5 @@
 import { computed, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useInfiniteQuery } from "@pinia/colada";
 import { ApiError, errorMessage } from "~/services/api";
 import {
@@ -7,22 +7,27 @@ import {
   type NewUser,
   type UserFilters,
 } from "~/services/admin.api";
-import type { AdminUser, UserStatus } from "~/services/types";
+import type { AdminUser } from "~/services/types";
 import { usersQuery } from "~/queries/admin";
 import { useInvalidate } from "~/queries/invalidate";
 import { useDebounced } from "~/utils/debounce";
 import { formatDate, formatRelativeTime } from "~/utils/format";
 import { isValidEmail } from "~/utils/validation";
 
-export const STATUS_FILTERS: { value: UserStatus; label: string }[] = [
+export const STATUS_FILTERS: {
+  value: NonNullable<UserFilters["status"]>;
+  label: string;
+}[] = [
   { value: "active", label: "Active" },
   { value: "disabled", label: "Turned off" },
+  { value: "locked", label: "Locked" },
 ];
 
 export interface UserRow {
   user: AdminUser;
   name: string | null;
   active: boolean;
+  locked: boolean;
   /** The day the account was made, without the time. */
   created: string;
   lastSignIn: string;
@@ -44,19 +49,35 @@ const emptyDraft = (): NewUserDraft => ({
 
 /**
  * Users page controller: search and filter your app's users on the server,
- * a page at a time, and add new ones. Admins live on the Admins page.
+ * a page at a time, and add new ones. The status filter lives in the page
+ * address, so the dashboard can link to locked accounts. Admins live on the
+ * Admins page.
  */
 export function useUsersController() {
+  const route = useRoute();
   const router = useRouter();
   const invalidate = useInvalidate();
 
   const search = ref("");
   const searchQuery = useDebounced(search, "");
-  const statusFilter = ref<string | null>(null);
+  const status = computed(
+    () =>
+      STATUS_FILTERS.find(({ value }) => value === route.query.status)?.value ??
+      null,
+  );
+  const statusFilter = computed<string | null>({
+    get: () => status.value,
+    set: (value) => {
+      const query = { ...route.query };
+      if (value) query.status = value;
+      else delete query.status;
+      void router.replace({ query });
+    },
+  });
 
   const filters = computed<UserFilters>(() => ({
     search: searchQuery.value.trim(),
-    status: (statusFilter.value as UserStatus | null) ?? null,
+    status: status.value,
   }));
 
   const feed = useInfiniteQuery(() => ({
@@ -92,6 +113,7 @@ export function useUsersController() {
       user,
       name: user.displayName,
       active: user.status === "active",
+      locked: user.lockedUntil !== null,
       created: formatDate(user.createdAt),
       lastSignIn: formatRelativeTime(user.lastSignInAt),
     })),
