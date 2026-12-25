@@ -155,6 +155,18 @@ pub async fn smtp(state: &AppState) -> Result<Option<SmtpConfig>, HttpError> {
   }))
 }
 
+/// The host [`smtp`] would send through, without reading the password, so an
+/// unreadable one doesn't get in the way.
+pub async fn smtp_host(
+  state: &AppState,
+  executor: impl PgExecutor<'_>,
+) -> Result<Option<String>, HttpError> {
+  if server_smtp(state) {
+    return Ok(state.config.smtp.host.clone());
+  }
+  Ok(section::<StoredSmtp>(executor, SMTP).await?.host)
+}
+
 /// Whether `DOPGATE_SMTP_URL` or the config file names a server. When it does,
 /// it wins over the saved settings.
 fn server_smtp(state: &AppState) -> bool {
