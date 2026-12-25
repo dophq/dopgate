@@ -160,3 +160,7 @@ pub mod audit {
   pub const COLLECTION: &str = api_path!("/admin/audit-events");
   pub const VERIFY: &str = api_path!("/admin/audit-events/verify");
 }
+
+pub mod overview {
+  pub const ROOT: &str = api_path!("/admin/overview");
+}

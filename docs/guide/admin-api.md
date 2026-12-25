@@ -65,7 +65,8 @@ The service key acts as an admin. It can:
 - read and change settings, and send an SMTP test,
 - read, change, preview, test, and reset email templates,
 - list and read agents, and list a user's personal tokens,
-- list signing keys and read and verify the audit log.
+- list signing keys, and read and verify the audit log,
+- read the [overview](/reference/api#overview): user and agent totals, the latest changes, and server details.
 
 It can't:
 

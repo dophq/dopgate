@@ -505,6 +505,20 @@ Renders a draft with sample values without saving or sending. Answers `200 EMAIL
 
 Renders a draft with sample values and sends it to the test email address in settings (`testEmail.recipient`), or to root when none is saved. Answers `200 EMAIL_TEMPLATE_TEST_SENT`. Errors: `422 EMAIL_INVALID` when no address is saved and there is no root account yet, `400 SMTP_PASSWORD_UNREADABLE`, `422 TEMPLATE_INVALID`, `502 SMTP_SEND_FAILED`. Without SMTP the message is written to the log.
 
+## Overview
+
+### `GET /api/v1/admin/overview`
+
+Admin. The totals behind the console's dashboard, with `200 OVERVIEW_FETCHED`. New, active, and used look at the last 7 days.
+
+| Field | What it holds |
+| --- | --- |
+| `users` | `total`, `new`, `active` (users with a session used in that time, signed out since or not), `unverified`, and `unverifiedNew` |
+| `agents` | `total`, `used`, and `idle`: up to four agents over 30 days old that went unused for the last 30, with `id`, `name`, and `lastUsedAt` (null if never used). Agents that are turned off are left out. |
+| `changes` | The newest five changes, from the audit log: `id`, `action`, `actor`, `subject` (the email or name of what changed, or null), `sections` (for `settings.updated`), and `createdAt`. Sign-ins are left out, and so are changes the service key made to users. |
+| `server` | `version`, `emailServer` (null while email goes to the server log), `signupOpen`, `signingKeyCreatedAt`, and `admins` |
+| `setup` | `rootEmail`, `emailReady`, `appNamed`, `firstSignIn`, and `hasAgent` |
+
 ## Audit
 
 ### `GET /api/v1/admin/audit-events`

@@ -6,6 +6,11 @@ All notable changes to Dopgate are documented in this file. The format follows
 
 ## Unreleased
 
+### Added
+
+- `GET /api/v1/admin/overview` returns user and agent totals, the latest changes,
+  server details and setup progress.
+
 ## 0.1.1 - 2026-12-24
 
 Your app's users can sign in through Google, GitHub, Keycloak or any OpenID
