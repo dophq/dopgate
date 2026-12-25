@@ -1,7 +1,9 @@
 //! Counting sign-ins over a range.
 
 use app::modules::overview::{
-  model::{MethodProvider, Range, SignInBar, SignInTotals, SignIns, SignInsQuery},
+  model::{
+    BarUnit, HourCount, MethodProvider, Range, SignInBar, SignInTotals, SignIns, SignInsQuery,
+  },
   sign_ins,
 };
 
@@ -107,6 +109,58 @@ async fn a_range_has_a_bar_for_every_day_up_to_today() {
   }
 }
 
+/// December 24, 2026 is a Thursday, so its week starts on the 21st.
+#[tokio::test]
+async fn long_ranges_count_whole_weeks_or_months_up_to_now() {
+  let app = TestApp::new().await;
+  for (range, count, unit, first, last) in [
+    (
+      Range::ThreeMonths,
+      13,
+      BarUnit::Week,
+      "2026-09-28",
+      "2026-12-21",
+    ),
+    (
+      Range::SixMonths,
+      26,
+      BarUnit::Week,
+      "2026-06-29",
+      "2026-12-21",
+    ),
+    (Range::Year, 12, BarUnit::Month, "2026-01-01", "2026-12-01"),
+  ] {
+    let counts = counted(&app, range, None).await;
+    let starts: Vec<String> = counts
+      .bars
+      .iter()
+      .map(|bar| bar.start.to_string())
+      .collect();
+    assert_eq!((counts.unit, starts.len()), (unit, count));
+    assert_eq!(
+      (starts[0].as_str(), starts[count - 1].as_str()),
+      (first, last)
+    );
+  }
+}
+
+#[tokio::test]
+async fn a_sign_in_lands_in_the_week_and_month_it_happened_in() {
+  let app = TestApp::new().await;
+  // The last minute of a Sunday, and the first of the Monday after it.
+  signed_in(&app, "2026-11-29T23:59:00Z", password()).await;
+  signed_in(&app, "2026-11-30T00:00:00Z", password()).await;
+  failed(&app, "2026-12-01T00:00:00Z", "password").await;
+  assert_eq!(
+    busy(&counted(&app, Range::ThreeMonths, None).await),
+    [("2026-11-23".into(), 1, 0), ("2026-11-30".into(), 1, 1)]
+  );
+  assert_eq!(
+    busy(&counted(&app, Range::Year, None).await),
+    [("2026-11-01".into(), 2, 0), ("2026-12-01".into(), 0, 1)]
+  );
+}
+
 #[tokio::test]
 async fn days_start_at_midnight_in_the_time_zone_asked_for() {
   let app = TestApp::new().await;
@@ -187,6 +241,22 @@ async fn the_week_before_stops_at_the_same_time_of_day() {
 }
 
 #[tokio::test]
+async fn the_year_before_stops_at_the_same_day_last_year() {
+  let app = TestApp::new().await;
+  signed_in(&app, "2024-12-31T23:59:00Z", password()).await;
+  signed_in(&app, "2025-01-01T00:00:00Z", password()).await;
+  signed_in(&app, "2025-12-24T09:59:00Z", password()).await;
+  signed_in(&app, "2025-12-24T10:00:00Z", password()).await;
+  assert_eq!(
+    counted(&app, Range::Year, None).await.previous,
+    Some(SignInTotals {
+      signed_in: 2,
+      failed: 0,
+    })
+  );
+}
+
+#[tokio::test]
 async fn there_is_no_week_before_when_the_records_start_during_it() {
   let app = TestApp::new().await;
   signed_in(&app, "2026-12-11T00:01:00Z", password()).await;
@@ -242,6 +312,61 @@ async fn methods_name_their_provider_and_group_the_removed_ones() {
       ("password", None, 4),
       ("sso", Some(&google), 2),
       ("otp", None, 1),
+    ]
+  );
+}
+
+#[tokio::test]
+async fn reasons_add_up_to_the_failures_with_the_most_common_first() {
+  let app = TestApp::new().await;
+  signed_in(&app, "2026-12-23T12:00:00Z", password()).await;
+  for reason in [
+    "domain_not_allowed",
+    "password",
+    "locked",
+    "password",
+    "cancelled",
+  ] {
+    failed(&app, "2026-12-23T12:00:00Z", reason).await;
+  }
+  let counts = counted(&app, Range::Week, None).await;
+  let reasons: Vec<(&str, i64)> = counts
+    .reasons
+    .iter()
+    .map(|item| (item.reason.as_str(), item.count))
+    .collect();
+  assert_eq!(
+    reasons,
+    [("password", 2), ("domain_not_allowed", 1), ("locked", 1)]
+  );
+  assert_eq!(counts.failed, 4);
+}
+
+/// 20:30 on a Sunday in UTC is 03:30 on the Monday in Jakarta.
+#[tokio::test]
+async fn hours_add_up_the_weeks_by_weekday_in_the_time_zone_asked_for() {
+  let app = TestApp::new().await;
+  signed_in(&app, "2026-12-13T20:30:00Z", password()).await;
+  signed_in(&app, "2026-12-20T20:59:00Z", json!({ "method": "otp" })).await;
+  failed(&app, "2026-12-20T20:00:00Z", "password").await;
+  failed(&app, "2026-12-20T21:00:00Z", "locked").await;
+  assert_eq!(
+    counted(&app, Range::Month, Some("Asia/Jakarta"))
+      .await
+      .hours,
+    [
+      HourCount {
+        weekday: 1,
+        hour: 3,
+        signed_in: 2,
+        failed: 1,
+      },
+      HourCount {
+        weekday: 1,
+        hour: 4,
+        signed_in: 0,
+        failed: 1,
+      },
     ]
   );
 }

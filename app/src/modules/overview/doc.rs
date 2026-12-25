@@ -25,6 +25,8 @@ use utoipa::OpenApi;
     SignInTotals,
     MethodCount,
     MethodProvider,
+    ReasonCount,
+    HourCount,
     ErrorBody,
     HttpResponseFormat<Overview>,
     HttpResponseFormat<SignIns>
