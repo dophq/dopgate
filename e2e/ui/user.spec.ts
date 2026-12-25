@@ -2,6 +2,7 @@ import { about, expect, step, test, useServer } from "../harness/index.ts";
 import { openAs } from "../harness/helpers.ts";
 import { person } from "../harness/oidc.ts";
 import { ACCOUNT_PAGE, readyProvider, signedIn, SSO_ENV, useOidc, walk } from "../harness/sso.ts";
+import { slowReads } from "./instance.support.ts";
 import { plainUser, userRow } from "./people.support.ts";
 
 const app = useServer({ env: SSO_ENV });
@@ -608,10 +609,13 @@ test(
       });
       await step("Confirm Revoke", async () => {
         const dialog = page.getByRole("dialog", { name: `Revoke “${name}”?` });
+        await slowReads(page, `/admin/users/${ana.id}/personal-tokens`);
         await page.getByTestId("user-tokens").getByRole("button", { name: "Revoke" }).click();
         await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
         await expect(page.getByText(`Revoked the personal token “${name}”.`)).toBeVisible();
         await expect(page.getByText("No personal tokens.")).toBeVisible();
+        // The button is gone with the token, so the keyboard stays on the page.
+        await expect(page.getByRole("main")).toBeFocused();
       });
       await step("The token no longer signs in", async () => {
         const traded = await app.api.post("/auth/token", { token: secret }, { record: false });

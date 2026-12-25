@@ -41,6 +41,8 @@ database and read the three breaking changes below.
 
 ### Fixed
 
+- Closing a dialog in the console puts keyboard focus back where it was. It
+  used to get lost, so the next Tab started at the top of the page.
 - The console shows `just now` for anything under a minute old. It showed
   `0m ago` from 45 seconds on.
 - Going back in the browser from one email template to another asks about

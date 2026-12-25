@@ -249,9 +249,11 @@ export function useUserController() {
     revokeError.value = null;
     try {
       await revokeUserToken(id.value, token.id);
+      // The list first, so the dialog doesn't give focus back to a button
+      // that is about to go.
+      await invalidate.userTokensChanged(id.value);
       tokenToRevoke.value = null;
       notice.value = `Revoked the personal token “${token.name}”.`;
-      await invalidate.userTokensChanged(id.value);
     } catch (cause) {
       revokeError.value = errorMessage(cause, "Couldn't revoke the token.");
     } finally {

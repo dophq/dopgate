@@ -156,7 +156,7 @@ test(
   {
     tag: "@console",
     annotation: about(
-      "At 390 pixels wide the sidebar is gone. A top bar with the Dopgate lockup and a menu button replaces it, and the button opens the same navigation and account menu in a sheet. Choosing a page closes the sheet, and Escape does too.",
+      "At 390 pixels wide the sidebar is gone. A top bar with the Dopgate lockup and a menu button replaces it, and the button opens the same navigation and account menu in a sheet. Choosing a page closes the sheet. Escape does too, and puts the keyboard back on the menu button.",
     ),
   },
   async ({ page }) => {
@@ -188,9 +188,10 @@ test(
     });
     await step("Escape closes the sheet", async () => {
       await open.click();
-      await expect(sheet).toBeVisible();
+      await expect(sheet).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
+      await expect(open).toBeFocused();
     });
     await step("The account menu in the sheet leads to Account", async () => {
       await open.click();
