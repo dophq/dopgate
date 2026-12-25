@@ -346,3 +346,97 @@ export interface AuditVerification {
     status: "matched" | "mismatch" | "missing" | "pruned";
   } | null;
 }
+
+/** Everything on the dashboard apart from sign-ins. */
+export interface Overview {
+  users: {
+    total: number;
+    /** Created in the last 7 days, and so are `unverifiedNew`. */
+    new: number;
+    /** With a session used in the last 7 days. */
+    active: number;
+    unverified: number;
+    unverifiedNew: number;
+  };
+  agents: {
+    total: number;
+    /** In the last 7 days. */
+    used: number;
+    idle: IdleAgent[];
+  };
+  attention: Attention[];
+  changes: Change[];
+  server: ServerDetails;
+  setup: SetupProgress;
+}
+
+export interface IdleAgent {
+  id: string;
+  name: string;
+  /** Null for an agent that was never used. */
+  lastUsedAt: string | null;
+}
+
+/** One thing that needs an admin's attention, told apart by `kind`. */
+export type Attention =
+  | { kind: "email_off" }
+  | {
+      kind: "address_failures";
+      address: string;
+      count: number;
+      accounts: number;
+      /** How many of those accounts are locked now. */
+      locked: number;
+    }
+  | {
+      kind: "refresh_reused";
+      count: number;
+      /** Whose session the last one was. Null when the account is gone. */
+      email: string | null;
+      lastAt: string;
+    }
+  | {
+      kind: "admin_locked";
+      email: string;
+      /** How many wrong passwords in a row lock an account. */
+      attempts: number;
+      unlocksAt: string;
+    }
+  | {
+      kind: "accounts_locked";
+      count: number;
+      /** Up to two of them. */
+      emails: string[];
+      lastUnlocksAt: string;
+    }
+  | { kind: "agent_token_rejected"; count: number; lastFour: string }
+  | { kind: "provider_off"; id: string; name: string };
+
+export interface Change {
+  id: string;
+  action: string;
+  /** An admin's email, or `service`, `setup` or `cli`. */
+  actor: string | null;
+  /** Null when nothing names it, such as an account deleted since. */
+  subject: string | null;
+  /** The sections a `settings.updated` change touched. */
+  sections: string[] | null;
+  createdAt: string;
+}
+
+export interface ServerDetails {
+  version: string;
+  /** Null while email only goes to the server log. */
+  emailServer: string | null;
+  signupOpen: boolean;
+  signingKeyCreatedAt: string | null;
+  admins: number;
+}
+
+export interface SetupProgress {
+  rootEmail: string | null;
+  emailReady: boolean;
+  appNamed: boolean;
+  firstSignIn: boolean;
+  hasAgent: boolean;
+}
