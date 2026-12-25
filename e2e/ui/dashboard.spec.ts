@@ -125,3 +125,91 @@ test(
     });
   },
 );
+
+/** Today's bar in the Sign-ins panel, read the way a keyboard user gets it. */
+async function today(page: Page): Promise<{ signedIn: number; failed: number }> {
+  const days = page.getByTestId("chart-days");
+  await days.focus();
+  const text = (await days.getAttribute("aria-valuetext")) ?? "";
+  const numbers = text.match(/: ([\d,]+) signed in, ([\d,]+) failed$/);
+  expect(numbers, `the chart reads "${text}"`).not.toBeNull();
+  const count = (index: number) => Number(numbers![index]!.replace(/,/g, ""));
+  return { signedIn: count(1), failed: count(2) };
+}
+
+test(
+  "the Sign-ins panel counts today's sign-ins and failures",
+  {
+    tag: ["@dashboard", "@console"],
+    annotation: about(
+      "Dee signs in once and types a wrong password twice. Today's bar on the dashboard goes up by one sign-in and two failures. The arrow keys move to the day before, which has no records because the server is new.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    const dee = await app.user("dee");
+    const card = page.getByTestId("sign-ins-card");
+    let before = { signedIn: 0, failed: 0 };
+    await step("Read today's bar", async () => {
+      await openAs(page, root, "/dashboard");
+      before = await today(page);
+    });
+    await step("Dee signs in once and fails twice", async () => {
+      const login = (password: string) =>
+        app.api.post("/auth/login", { email: dee.email, password }, { record: false });
+      expect((await login(PASSWORD)).message).toBe("SIGNED_IN");
+      await login("not Dee's password");
+      await login("not Dee's password");
+      await page.reload();
+    });
+    await step("Today's bar has one more sign-in and two more failures", async () => {
+      await expect(card.getByTestId("sign-in-methods")).toContainText("Password");
+      expect(await today(page)).toEqual({
+        signedIn: before.signedIn + 1,
+        failed: before.failed + 2,
+      });
+    });
+    await step("The day before has no records", async () => {
+      await page.keyboard.press("ArrowLeft");
+      await expect(card.getByTestId("chart-tooltip")).toContainText("No records");
+    });
+    await step("A mouse shows the same numbers, and takes them away again", async () => {
+      const box = (await page.getByTestId("chart-days").boundingBox())!;
+      await page.mouse.move(box.x + box.width - 5, box.y + 40);
+      await expect(card.getByTestId("chart-tooltip")).toContainText(
+        new RegExp(`Signed in\\s*${before.signedIn + 1}\\s*Failed\\s*${before.failed + 2}$`),
+      );
+      await page.mouse.move(0, 0);
+      await expect(card.getByTestId("chart-tooltip")).toHaveCount(0);
+    });
+  },
+);
+
+test(
+  "a range that can't be loaded leaves the rest of the dashboard alone",
+  {
+    tag: ["@dashboard", "@console"],
+    annotation: about(
+      "The request for 30 days is made to fail. Only the Sign-ins panel shows the error; the totals stay. Try again loads the 30 days once the server answers.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    await app.user("eli");
+    const card = page.getByTestId("sign-ins-card");
+    await step("Switch to 30 days while that request fails", async () => {
+      await openAs(page, root, "/dashboard");
+      await expect(card.getByTestId("sign-in-methods")).toBeVisible();
+      await page.route("**/overview/sign-ins?range=30d*", (route) => route.abort());
+      await card.getByRole("radio", { name: "30 days" }).click();
+      await expect(card.getByRole("alert")).toContainText("Couldn't load sign-ins");
+      await expect(tile(page, "Active users")).toContainText("of users");
+    });
+    await step("Try again once it works", async () => {
+      await page.unroute("**/overview/sign-ins?range=30d*");
+      await card.getByRole("button", { name: "Try again" }).click();
+      await expect(card.getByTestId("sign-in-methods")).toBeVisible();
+      await expect(card.getByRole("table").getByRole("rowheader")).toHaveCount(30);
+    });
+  },
+);

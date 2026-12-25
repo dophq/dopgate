@@ -5,6 +5,7 @@ import type {
   ConsoleTokens,
   Overview,
   Session,
+  SignIns,
   SsoPreset,
   SsoProvider,
 } from "~/services/types";
@@ -142,6 +143,30 @@ export function overviewFixture(overrides: Partial<Overview> = {}): Overview {
       firstSignIn: true,
       hasAgent: true,
     },
+    ...overrides,
+  };
+}
+
+/** A week of sign-ins up to Thursday, December 24, with one bad Wednesday. */
+export function signInsFixture(overrides: Partial<SignIns> = {}): SignIns {
+  return {
+    bars: [
+      { start: "2026-12-18", signedIn: 512, failed: 12 },
+      { start: "2026-12-19", signedIn: 298, failed: 5 },
+      { start: "2026-12-20", signedIn: 274, failed: 8 },
+      { start: "2026-12-21", signedIn: 548, failed: 15 },
+      { start: "2026-12-22", signedIn: 572, failed: 11 },
+      { start: "2026-12-23", signedIn: 604, failed: 71 },
+      { start: "2026-12-24", signedIn: 230, failed: 20 },
+    ],
+    signedIn: 3038,
+    failed: 142,
+    previous: { signedIn: 2914, failed: 61 },
+    recordsFrom: "2026-01-05T10:00:00Z",
+    methods: [
+      { method: "password", provider: null, count: 1702 },
+      { method: "otp", provider: null, count: 841 },
+    ],
     ...overrides,
   };
 }

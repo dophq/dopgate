@@ -11,6 +11,8 @@ import type {
   EditableSettings,
   Metadata,
   Overview,
+  SignInRange,
+  SignIns,
   Page,
   Session,
   Settings,
@@ -35,6 +37,16 @@ const templatePath = (name: TemplateName) =>
 
 export function fetchOverview(signal?: AbortSignal): Promise<Overview> {
   return api("/admin/overview", { signal });
+}
+
+/** Sign-ins per day over a range. Days start at midnight in `timeZone`. */
+export function fetchSignIns(
+  range: SignInRange,
+  timeZone: string,
+  signal?: AbortSignal,
+): Promise<SignIns> {
+  const query = new URLSearchParams({ range, tz: timeZone });
+  return api(`/admin/overview/sign-ins?${query}`, { signal });
 }
 
 // Users

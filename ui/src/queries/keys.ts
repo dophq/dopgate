@@ -18,6 +18,12 @@ export const keys = {
   dashboard: {
     root: ["dashboard"] as EntryKey,
     overview: ["dashboard", "overview"] as EntryKey,
+    signIns: (range: string, timeZone: string): EntryKey => [
+      "dashboard",
+      "sign-ins",
+      range,
+      timeZone,
+    ],
   },
   users: {
     root: ["users"] as EntryKey,

@@ -7,6 +7,7 @@ import ChangesCard from "./ChangesCard.vue";
 import GetStartedCard from "./GetStartedCard.vue";
 import IdleAgentsCard from "./IdleAgentsCard.vue";
 import ServerCard from "./ServerCard.vue";
+import SignInsCard from "./SignInsCard.vue";
 import StatTiles from "./StatTiles.vue";
 import { useDashboardController } from "./Dashboard.controller";
 
@@ -50,6 +51,7 @@ const {
       <template v-else>
         <StatTiles :tiles="tiles" />
         <AttentionCard :rows="attention" />
+        <SignInsCard />
         <div
           class="grid gap-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_265px_265px]">
           <ChangesCard

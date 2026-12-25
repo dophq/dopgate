@@ -45,6 +45,7 @@ After that it shows:
 
 - How many users and agents there are, how many users were active in the last 7 days, and how many haven't confirmed their email. A user is active when one of their sessions was used, even if they signed out since.
 - What needs attention, with a link to the page that helps. The table below lists what can show up.
+- Sign-ins and failed tries per day, over 7 or 30 days, next to the same length of time before. Beside them is how people sign in: with a password, an emailed code, or one of your providers. Days start at midnight in your browser's time zone.
 - The latest five changes made by admins, setup, and the command line. Changes your backend makes to users with the service key are left out, because a busy app would push everything else off the list.
 - Up to four agents that are over 30 days old and went unused for the last 30.
 - The Dopgate version, the email server, whether sign-up is open, the age of the signing key, and the number of admins.
@@ -59,9 +60,11 @@ After that it shows:
 | Tries with an agent token that doesn't work | 10 or more in 24 hours with the same last four characters. |
 | A sign-in provider is off | Its client ID or secret changed, which turns it off until you test it and turn it on again. |
 
+Sign-in numbers come from the audit log, so they go back only as far as [your retention setting](/self-hosting/configuration#audit-retention) keeps records. Days before that say **No records**. The failed count is a little low: wrong emailed codes and emails with no account aren't recorded, and people who cancelled at their provider or ran out of time there aren't counted.
+
 Behind a proxy that isn't in `DOPGATE_TRUSTED_PROXIES`, every visitor seems to come from the same address. Set it, or a burst of failed sign-ins gets lost among the good ones.
 
-The same numbers are in the API at `GET /api/v1/admin/overview`. See [the reference](/reference/api#overview).
+The same numbers are in the API at `GET /api/v1/admin/overview` and `GET /api/v1/admin/overview/sign-ins`. See [the reference](/reference/api#overview).
 
 ## How it keeps you signed in
 
