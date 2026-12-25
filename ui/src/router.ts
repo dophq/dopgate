@@ -5,7 +5,7 @@ import { guard } from "./router.guards";
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: "/", redirect: { name: "users" } },
+    { path: "/", redirect: { name: "dashboard" } },
     {
       path: "/setup",
       name: "setup",
@@ -17,6 +17,11 @@ export const router = createRouter({
       name: "sign-in",
       component: () => import("~/pages/SignIn/SignIn.page.vue"),
       meta: { public: true, guestOnly: true },
+    },
+    {
+      path: "/dashboard",
+      name: "dashboard",
+      component: () => import("~/pages/Dashboard/Dashboard.page.vue"),
     },
     {
       path: "/users",

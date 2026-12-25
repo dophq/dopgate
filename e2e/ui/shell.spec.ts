@@ -4,6 +4,7 @@ import { nav, openAs } from "../harness/helpers.ts";
 const app = useServer();
 
 const PAGES = [
+  { link: "Dashboard", path: "/dashboard", heading: "Dashboard" },
   { link: "Users", path: "/users", heading: "Users" },
   { link: "Agents", path: "/agents", heading: "Agents" },
   { link: "Admins", path: "/admins", heading: "Admins" },
@@ -25,7 +26,7 @@ test(
   {
     tag: ["@console", "@smoke"],
     annotation: about(
-      "The sidebar groups the pages under Accounts, Authentication and Instance, with Admins next to Users and Agents. Each link opens its page, and only that link is marked as the current page.",
+      "Dashboard sits above the groups Accounts, Authentication and Instance, with Admins next to Users and Agents. Each link opens its page, and only that link is marked as the current page.",
     ),
   },
   async ({ page }) => {
@@ -34,6 +35,7 @@ test(
       for (const [group, links] of Object.entries(GROUPS)) {
         await expect(page.getByRole("region", { name: group }).getByRole("link")).toHaveText(links);
       }
+      await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link").first()).toHaveText("Dashboard");
       await expect(page.getByText("Admin Console").first()).toBeVisible();
     });
     for (const target of PAGES) {

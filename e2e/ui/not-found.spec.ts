@@ -8,7 +8,7 @@ test(
   {
     tag: "@smoke",
     annotation: about(
-      "A mistyped link shows a 404 page instead of a blank screen, signed in or not. Its link leads to the users list, which asks a visitor to sign in first.",
+      "A mistyped link shows a 404 page instead of a blank screen, signed in or not. Its link leads to the dashboard, which asks a visitor to sign in first.",
     ),
   },
   async ({ page }) => {
@@ -20,8 +20,8 @@ test(
       await expect(page.getByText("404")).toBeVisible();
     });
     await step("Its link leads to sign-in for a visitor", async () => {
-      await page.getByRole("link", { name: "Go to users" }).click();
-      await expect(page).toHaveURL(/\/sign-in\?redirect=\/users$/);
+      await page.getByRole("link", { name: "Go to the dashboard" }).click();
+      await expect(page).toHaveURL(/\/sign-in\?redirect=\/dashboard$/);
     });
     await step("Signed in, a deep unknown address is a 404 too", async () => {
       await openAs(page, await app.root(), "/users/usr_missing/nothing/here");
@@ -29,10 +29,10 @@ test(
         page.getByRole("heading", { name: "Page not found" }),
       ).toBeVisible();
     });
-    await step("And the link leads to the users list", async () => {
-      await page.getByRole("link", { name: "Go to users" }).click();
-      await expect(page).toHaveURL(/\/users$/);
-      await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
+    await step("And the link leads to the dashboard", async () => {
+      await page.getByRole("link", { name: "Go to the dashboard" }).click();
+      await expect(page).toHaveURL(/\/dashboard$/);
+      await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
     });
   },
 );

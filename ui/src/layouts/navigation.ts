@@ -1,5 +1,6 @@
 /** The sidebar's pages. Each lives at `/<name>`. */
 export type PageName =
+  | "dashboard"
   | "users"
   | "agents"
   | "sso"
@@ -10,11 +11,13 @@ export type PageName =
   | "audit";
 
 export interface SidebarSection {
-  label: string;
+  /** Null for the links above the first group. */
+  label: string | null;
   items: { name: PageName; label: string }[];
 }
 
 export const SIDEBAR: SidebarSection[] = [
+  { label: null, items: [{ name: "dashboard", label: "Dashboard" }] },
   {
     label: "Accounts",
     items: [

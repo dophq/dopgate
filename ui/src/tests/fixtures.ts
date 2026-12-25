@@ -3,6 +3,7 @@ import type {
   Admin,
   AdminUser,
   ConsoleTokens,
+  Overview,
   Session,
   SsoPreset,
   SsoProvider,
@@ -110,6 +111,37 @@ export function ssoProviderFixture(
     linkedAccounts: 38,
     createdAt: "2026-12-01T10:00:00Z",
     updatedAt: "2026-12-02T10:00:00Z",
+    ...overrides,
+  };
+}
+
+/** The dashboard of a server that is in use, with nothing wrong. */
+export function overviewFixture(overrides: Partial<Overview> = {}): Overview {
+  return {
+    users: {
+      total: 2481,
+      new: 64,
+      active: 1132,
+      unverified: 87,
+      unverifiedNew: 9,
+    },
+    agents: { total: 38, used: 31, idle: [] },
+    attention: [],
+    changes: [],
+    server: {
+      version: "0.1.2",
+      emailServer: "smtp.acme.dev",
+      signupOpen: true,
+      signingKeyCreatedAt: "2026-11-12T10:00:00Z",
+      admins: 3,
+    },
+    setup: {
+      rootEmail: "root@example.com",
+      emailReady: true,
+      appNamed: true,
+      firstSignIn: true,
+      hasAgent: true,
+    },
     ...overrides,
   };
 }

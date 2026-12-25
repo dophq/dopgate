@@ -54,7 +54,7 @@ export function useSetupController() {
         email: email.value.trim(),
         password: password.value,
       });
-      await router.replace({ name: "users" });
+      await router.replace({ name: "dashboard" });
     } catch (cause) {
       handleError(cause);
     } finally {

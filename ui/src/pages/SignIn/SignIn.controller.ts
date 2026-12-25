@@ -87,7 +87,7 @@ export function useSignInController() {
   async function finish(): Promise<void> {
     const redirect = route.query.redirect;
     await router.replace(
-      isSafeRedirect(redirect) ? redirect : { name: "users" },
+      isSafeRedirect(redirect) ? redirect : { name: "dashboard" },
     );
   }
 

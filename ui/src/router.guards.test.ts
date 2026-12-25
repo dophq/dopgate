@@ -72,7 +72,7 @@ describe("router guard", () => {
 
   it("sends a signed-in admin past the sign-in page", async () => {
     vi.mocked(authApi.refreshSession).mockResolvedValue(tokensFor(root));
-    expect(await guard(signIn)).toEqual({ name: "users" });
+    expect(await guard(signIn)).toEqual({ name: "dashboard" });
   });
 
   it("lets any signed-in admin reach every page", async () => {

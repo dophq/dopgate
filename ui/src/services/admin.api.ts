@@ -10,6 +10,7 @@ import type {
   AuditVerification,
   EditableSettings,
   Metadata,
+  Overview,
   Page,
   Session,
   Settings,
@@ -29,6 +30,12 @@ import type {
 const userPath = (id: string) => `/admin/users/${encodeURIComponent(id)}`;
 const templatePath = (name: TemplateName) =>
   `/admin/email-templates/${encodeURIComponent(name)}`;
+
+// Dashboard
+
+export function fetchOverview(signal?: AbortSignal): Promise<Overview> {
+  return api("/admin/overview", { signal });
+}
 
 // Users
 

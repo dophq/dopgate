@@ -48,5 +48,5 @@ export async function guard(
 
 /** Where a signed-in admin starts. */
 export function home(): RouteLocationRaw {
-  return { name: "users" };
+  return { name: "dashboard" };
 }

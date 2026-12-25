@@ -62,7 +62,7 @@ describe("useSetupController", () => {
     expect(auth.initialized).toBe(true);
     expect(auth.admin?.id).toBe(root.id);
     expect(auth.accessToken).toBe(`token-${root.id}`);
-    expect(replace).toHaveBeenCalledWith({ name: "users" });
+    expect(replace).toHaveBeenCalledWith({ name: "dashboard" });
   });
 
   it("points at the setup token when the server rejects it", async () => {
