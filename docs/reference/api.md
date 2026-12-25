@@ -561,7 +561,7 @@ Admin. Answers `200 SSO_PROVIDERS_FETCHED` with `callbackUrl`, `canStoreSecrets`
 
 ### `POST /api/v1/admin/sso/providers`
 
-Admin. Body: `preset`, `displayName` (optional), `issuer` (not for GitHub), `clientId`, `clientSecret`, `allowSignup` (default `true`), and `allowedDomains` (default empty). The provider starts off. Answers `201 SSO_PROVIDER_CREATED`. Errors: `409 SSO_SERVICE_KEY_REQUIRED`, `409 SSO_PROVIDER_TAKEN` for another provider with the same issuer and client ID, `409 LIMIT_REACHED` past 50 providers, `422 SSO_PROVIDER_INVALID`, `422 SSO_DISCOVERY_FAILED`.
+Admin. Body: `preset`, `displayName` (optional), `issuer` (not for GitHub), `clientId`, `clientSecret`, `allowSignup` (default `true`), and `allowedDomains` (default empty). The provider starts off. Answers `201 SSO_PROVIDER_CREATED`. Errors: `409 SSO_SERVICE_KEY_REQUIRED`, `409 SSO_PROVIDER_TAKEN` for another provider with the same issuer and client ID, `409 LIMIT_REACHED` past 50 providers, `422 SSO_PROVIDER_INVALID`, and `422 SSO_ISSUER_INVALID` or `422 SSO_DISCOVERY_FAILED` for the issuer.
 
 ### `GET /api/v1/admin/sso/providers/{id}`
 

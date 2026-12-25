@@ -9,9 +9,9 @@ use super::{flows, idp, model::*, presets, repository};
 use crate::{
   constants::{
     errors::{
-      LIMIT_REACHED, SSO_DISCOVERY_FAILED, SSO_NOT_TESTED, SSO_PROVIDER_INVALID,
-      SSO_PROVIDER_NOT_FOUND, SSO_PROVIDER_TAKEN, SSO_PUBLIC_URL_INSECURE, SSO_SECRET_UNREADABLE,
-      SSO_SERVICE_KEY_REQUIRED,
+      LIMIT_REACHED, SSO_DISCOVERY_FAILED, SSO_ISSUER_INVALID, SSO_NOT_TESTED,
+      SSO_PROVIDER_INVALID, SSO_PROVIDER_NOT_FOUND, SSO_PROVIDER_TAKEN, SSO_PUBLIC_URL_INSECURE,
+      SSO_SECRET_UNREADABLE, SSO_SERVICE_KEY_REQUIRED,
     },
     limits::{
       MAX_SSO_ALLOWED_DOMAINS, MAX_SSO_PROVIDERS, SSO_CLIENT_FIELD_MAX_CHARS,
@@ -31,6 +31,14 @@ fn invalid(message: &str) -> HttpError {
   HttpError::new(
     StatusCode::UNPROCESSABLE_ENTITY,
     SSO_PROVIDER_INVALID,
+    message,
+  )
+}
+
+fn invalid_issuer(message: &str) -> HttpError {
+  HttpError::new(
+    StatusCode::UNPROCESSABLE_ENTITY,
+    SSO_ISSUER_INVALID,
     message,
   )
 }
@@ -213,7 +221,7 @@ async fn checked_issuer(
   }
   let issuer = raw.map(str::trim).unwrap_or_default();
   if issuer.is_empty() {
-    return Err(invalid("Enter the issuer URL."));
+    return Err(invalid_issuer("Enter the issuer URL."));
   }
   let parsed = url::Url::parse(issuer)
     .ok()
@@ -221,12 +229,12 @@ async fn checked_issuer(
       crate::config::is_secure_url(url) && url.query().is_none() && url.fragment().is_none()
     })
     .ok_or_else(|| {
-      invalid(
+      invalid_issuer(
         "The issuer must be an https:// URL without a query, such as https://accounts.google.com.",
       )
     })?;
   if preset.rejects_issuer(parsed.as_str()) {
-    return Err(invalid(
+    return Err(invalid_issuer(
       preset
         .reject_issuer_message
         .as_deref()

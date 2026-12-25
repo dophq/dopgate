@@ -147,7 +147,7 @@ test(
     for (const [label, body, code] of [
       ["an unknown preset", { ...base, preset: "nope" }, "SSO_PROVIDER_INVALID"],
       ["an empty client ID", { ...base, clientId: " " }, "SSO_PROVIDER_INVALID"],
-      ["plain HTTP to another host", { ...base, issuer: "http://idp.example.com" }, "SSO_PROVIDER_INVALID"],
+      ["plain HTTP to another host", { ...base, issuer: "http://idp.example.com" }, "SSO_ISSUER_INVALID"],
       ["an issuer nobody answers on", { ...base, issuer: "http://127.0.0.1:9/realms/x" }, "SSO_DISCOVERY_FAILED"],
     ] as const) {
       await step(`${label} is a 422 ${code}`, async () => {

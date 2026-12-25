@@ -139,10 +139,13 @@ async fn provider_fields_are_checked() {
   // Plain HTTP is only for this machine.
   let mut body = base();
   body["issuer"] = json!("http://idp.example.com");
-  refused(&sso.add_raw(body).await, "SSO_PROVIDER_INVALID");
+  refused(&sso.add_raw(body).await, "SSO_ISSUER_INVALID");
   let mut body = base();
   body["issuer"] = json!(format!("{}?x=1", sso.idp.issuer));
-  refused(&sso.add_raw(body).await, "SSO_PROVIDER_INVALID");
+  refused(&sso.add_raw(body).await, "SSO_ISSUER_INVALID");
+  let mut body = base();
+  body["issuer"] = json!(" ");
+  refused(&sso.add_raw(body).await, "SSO_ISSUER_INVALID");
   // Nothing answers there.
   let mut body = base();
   body["issuer"] = json!("http://127.0.0.1:9/realms/none");
@@ -152,7 +155,7 @@ async fn provider_fields_are_checked() {
   body["preset"] = json!("microsoft");
   body["issuer"] = json!("https://login.microsoftonline.com/common/v2.0");
   let reply = sso.add_raw(body).await;
-  refused(&reply, "SSO_PROVIDER_INVALID");
+  refused(&reply, "SSO_ISSUER_INVALID");
   assert!(reply.json.to_string().contains("tenant"));
 
   let (_, list) = sso
