@@ -441,10 +441,12 @@ test(
         json: { ...body, data: { ...body.data, attention, attentionTotals } },
       });
     });
-    await openAs(page, root, "/dashboard");
-    const card = page.getByTestId("attention-card");
-    await expect(card.getByTestId("attention-row")).toHaveCount(3);
-    await expect(card.getByTestId("attention-more")).toHaveText("2 more locked admins");
-    await expect(card).toContainText(/Needs attention\s*5/);
+    await step("The panel lists three of the five and counts the rest", async () => {
+      await openAs(page, root, "/dashboard");
+      const card = page.getByTestId("attention-card");
+      await expect(card.getByTestId("attention-row")).toHaveCount(3);
+      await expect(card.getByTestId("attention-more")).toHaveText("2 more locked admins");
+      await expect(card).toContainText(/Needs attention\s*5/);
+    });
   },
 );

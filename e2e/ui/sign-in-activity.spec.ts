@@ -177,10 +177,12 @@ test(
         json: { ...body, data: { ...body.data, bars, signedIn: 0, failed: 0, recordsFrom } },
       });
     });
-    await openAs(page, root, "/dashboard/sign-ins");
-    await expect(page.getByTestId("activity-sign-ins")).toContainText(
-      /No sign-ins since \w+ \d+(, \d+)?\.\s+There are no records before that\./,
-    );
+    await step("The page names the day the records start", async () => {
+      await openAs(page, root, "/dashboard/sign-ins");
+      await expect(page.getByTestId("activity-sign-ins")).toContainText(
+        /No sign-ins since \w+ \d+(, \d+)?\.\s+There are no records before that\./,
+      );
+    });
   },
 );
 
