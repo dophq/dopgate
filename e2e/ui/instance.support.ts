@@ -39,3 +39,15 @@ export async function rowTexts(page: Page, testId: string): Promise<string[]> {
 export async function seeHeading(page: Page, name: string): Promise<void> {
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 }
+
+/**
+ * Makes the page wait for its own reads of `path`, as over a slow network. A
+ * dialog that closed before the list reloaded would hand focus to a button
+ * that then goes away, and a fast local server hides that.
+ */
+export async function slowReads(page: Page, path: string): Promise<void> {
+  await page.route(`**/api/v1${path}`, async (route) => {
+    if (route.request().method() === "GET") await new Promise((done) => setTimeout(done, 300));
+    await route.continue();
+  });
+}

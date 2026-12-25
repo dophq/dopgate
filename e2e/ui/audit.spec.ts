@@ -91,7 +91,7 @@ test(
   {
     tag: ["@audit", "@console"],
     annotation: about(
-      "Clicking a row opens the event in a drawer on the right with the time in local time and UTC, the actor, the resource, the position in the chain and the hash, plus the metadata as JSON. Escape closes it.",
+      "Clicking a row opens the event in a drawer on the right with the time in local time and UTC, the actor, the resource, the position in the chain and the hash, plus the metadata as JSON. Escape closes it and puts the keyboard back on the row.",
     ),
   },
   async ({ page }) => {
@@ -133,9 +133,10 @@ test(
     await step("Before a check, the drawer says the chain isn't checked yet", async () => {
       await expect(page.getByTestId("audit-chain")).toContainText("Not checked yet");
     });
-    await step("Escape closes it", async () => {
+    await step("Escape closes it and goes back to the row", async () => {
       await page.keyboard.press("Escape");
       await expect(drawer(page)).toHaveCount(0);
+      await expect(row()).toBeFocused();
     });
     await step("An entry with no metadata of its own shows what was made", async () => {
       await filterAction(page, "user.created");

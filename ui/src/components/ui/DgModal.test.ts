@@ -55,4 +55,21 @@ describe("DgModal", () => {
       document.activeElement?.contains(document.querySelector("input")),
     ).toBe(true);
   });
+
+  it("doesn't pull focus back from where it went when it closes", async () => {
+    const [opener, elsewhere] = ["opener", "elsewhere"].map((text) => {
+      const button = document.createElement("button");
+      button.textContent = text;
+      document.body.append(button);
+      return button;
+    });
+    opener!.focus();
+    const { open } = mountModal(false);
+    open.value = true;
+    await nextFrame();
+    open.value = false;
+    elsewhere!.focus();
+    await nextFrame();
+    expect(document.activeElement).toBe(elsewhere);
+  });
 });

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { XIcon } from "~/assets/icons";
 import { acquireScrollLock, releaseScrollLock } from "~/composable/scroll-lock";
+import { useDialogFocus } from "~/composable/dialog-focus";
 
 /**
  * DgSheet — a panel that slides in over the page. From the left it is a
@@ -9,8 +10,8 @@ import { acquireScrollLock, releaseScrollLock } from "~/composable/scroll-lock";
  * away on narrow screens. From the right it is a detail drawer, such as
  * one audit event. From the bottom it is a phone picker, used where
  * a desktop dropdown would be too small to tap. Renders via Teleport,
- * closes on Escape and backdrop click, and shares the body scroll lock
- * with DgModal.
+ * closes on Escape and backdrop click, and shares the body scroll lock and
+ * the handling of keyboard focus with DgModal.
  */
 const props = withDefaults(
   defineProps<{
@@ -42,6 +43,8 @@ const panelClass = computed(() => {
   return "h-full w-[min(20rem,85vw)] border-r border-line";
 });
 
+useDialogFocus(panel, () => props.open);
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === "Escape") emit("close");
 }
@@ -49,7 +52,6 @@ function onKeydown(event: KeyboardEvent): void {
 function activate(): void {
   document.addEventListener("keydown", onKeydown);
   acquireScrollLock();
-  requestAnimationFrame(() => panel.value?.focus());
 }
 
 function deactivate(): void {

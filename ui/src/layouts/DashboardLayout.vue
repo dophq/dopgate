@@ -74,7 +74,8 @@ const {
         @sign-out="signOut" />
     </aside>
 
-    <main class="min-w-0 flex-1">
+    <!-- Takes focus when a dialog closes and its opener is gone. -->
+    <main class="min-w-0 flex-1 focus:outline-none" tabindex="-1">
       <slot />
     </main>
 

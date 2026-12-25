@@ -3,11 +3,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { XIcon } from "~/assets/icons";
 import { acquireScrollLock, releaseScrollLock } from "~/composable/scroll-lock";
 import { modalsSuspended } from "~/composable/modal-suspension";
+import { useDialogFocus } from "~/composable/dialog-focus";
 
 /**
  * DgModal — the single dialog primitive. Renders via Teleport, closes on
- * Escape and backdrop click (unless `persistent`), and locks body scroll
- * while open. Below `sm` it docks to the bottom of the screen; the body
+ * Escape and backdrop click (unless `persistent`), locks body scroll while
+ * open, and gives keyboard focus back when it closes. Below `sm` it docks to the bottom of the screen; the body
  * scrolls on its own so the header and footer actions stay in reach.
  *
  * `layer` decides stacking, independent of mount order: page dialogs sit
@@ -51,20 +52,12 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === "Escape" && !props.persistent) emit("close");
 }
 
-function focusPanel(): void {
-  requestAnimationFrame(() => {
-    const autofocusTarget = panel.value?.querySelector<HTMLElement>(
-      "[data-autofocus]:not([disabled])",
-    );
-    (autofocusTarget ?? panel.value)?.focus();
-  });
-}
+useDialogFocus(panel, () => visible.value);
 
 watch(visible, (open) => {
   if (open) {
     document.addEventListener("keydown", onKeydown);
     acquireScrollLock();
-    focusPanel();
   } else {
     document.removeEventListener("keydown", onKeydown);
     releaseScrollLock();
@@ -81,7 +74,6 @@ onMounted(() => {
   if (visible.value) {
     document.addEventListener("keydown", onKeydown);
     acquireScrollLock();
-    focusPanel();
   }
 });
 
