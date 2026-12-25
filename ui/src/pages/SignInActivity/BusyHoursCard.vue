@@ -86,10 +86,12 @@ function focusGrid(): void {
   picked.value ??= top.value ? top.value.day * 24 + top.value.hour : 0;
 }
 
+// A finger's events keep going to the square it first touched, so the target
+// doesn't say where the finger is now.
 function pickAt(event: PointerEvent): void {
-  const square = (event.target as HTMLElement).closest<HTMLElement>(
-    "[data-square]",
-  );
+  const square = document
+    .elementFromPoint(event.clientX, event.clientY)
+    ?.closest<HTMLElement>("[data-square]");
   if (square) picked.value = Number(square.dataset.square);
 }
 
