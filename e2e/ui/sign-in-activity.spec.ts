@@ -105,6 +105,7 @@ test(
       expect(await square(page)).toMatch(/^Tuesday, 01:00 to 02:00/);
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("hours-tooltip")).toHaveCount(0);
+      await expect(grid).not.toHaveCSS("outline-style", "none");
     });
     await step("Failed counts failures, and the mouse shows both numbers", async () => {
       await hours.getByRole("radio", { name: "Failed" }).click();
@@ -148,5 +149,37 @@ test(
         page.getByTestId("activity-sign-ins").getByRole("table").getByRole("rowheader"),
       ).toHaveCount(26);
     });
+  },
+);
+
+test(
+  "a range the audit log only covers in part says since when it was quiet",
+  {
+    tag: ["@activity", "@console"],
+    annotation: about(
+      "The server's answer is replaced with 3 months without a sign-in, in which the audit log starts later than the first week. The page names that day and says there are no records before it.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    await app.user("dee");
+    await page.route("**/overview/sign-ins?*", async (route) => {
+      const real = await route.fetch();
+      const body = await real.json();
+      const bars = body.data.bars.map((bar: { start: string }) => ({
+        start: bar.start,
+        signedIn: 0,
+        failed: 0,
+      }));
+      const recordsFrom = `${bars[5].start}T12:00:00Z`;
+      await route.fulfill({
+        response: real,
+        json: { ...body, data: { ...body.data, bars, signedIn: 0, failed: 0, recordsFrom } },
+      });
+    });
+    await openAs(page, root, "/dashboard/sign-ins");
+    await expect(page.getByTestId("activity-sign-ins")).toContainText(
+      /No sign-ins since \w+ \d+(, \d+)?\.\s+There are no records before that\./,
+    );
   },
 );

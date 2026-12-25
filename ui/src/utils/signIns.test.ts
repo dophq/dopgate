@@ -339,6 +339,12 @@ describe("methodShares", () => {
 describe("reasonShares", () => {
   const reason = (name: string, count: number) => ({ reason: name, count });
 
+  it("says a sign-in that came back elsewhere finished in another browser", () => {
+    expect(reasonShares([reason("browser_mismatch", 3)])[0]?.label).toBe(
+      "Single sign-on: finished in another browser",
+    );
+  });
+
   it("adds up what comes after the five most common reasons", () => {
     const shares = reasonShares([
       reason("password", 656),

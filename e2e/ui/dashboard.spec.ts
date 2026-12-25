@@ -1,7 +1,7 @@
 // The page the console opens on.
 import type { Page } from "@playwright/test";
 import { about, expect, PASSWORD, step, test, useServer } from "../harness/index.ts";
-import { openAs } from "../harness/helpers.ts";
+import { openAs, slideFinger } from "../harness/helpers.ts";
 
 const app = useServer();
 
@@ -395,20 +395,9 @@ test.describe("on a touch screen", () => {
       await page.setViewportSize({ width: 390, height: 600 });
       await openAs(page, root, "/dashboard");
       await page.getByTestId("chart-days").scrollIntoViewIfNeeded();
-      const touch = await page.context().newCDPSession(page);
-      /** Puts a finger on the middle of the chart, moves it and lifts it. */
-      const slide = async (byX: number, byY: number) => {
-        const box = (await page.getByTestId("chart-days").boundingBox())!;
-        const at = (part: number) => [
-          { x: box.x + box.width / 2 + byX * part, y: box.y + box.height / 2 + byY * part },
-        ];
-        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
-        for (const part of [0.25, 0.5, 0.75, 1])
-          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(part) });
-        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      };
+      const chart = page.getByTestId("chart-days");
       await step("Slide along the chart, and the numbers stay", async () => {
-        await slide(60, 0);
+        await slideFinger(chart, 60, 0);
         await expect(tooltip).toBeVisible();
       });
       await step("Tap somewhere else", async () => {
@@ -417,10 +406,45 @@ test.describe("on a touch screen", () => {
       });
       await step("Scroll the page with a finger on the chart", async () => {
         const before = await page.evaluate(() => scrollY);
-        await slide(0, -120);
+        await slideFinger(chart, 0, -120);
         await expect.poll(() => page.evaluate(() => scrollY)).not.toBe(before);
         await expect(tooltip).toHaveCount(0);
       });
     },
   );
 });
+
+test(
+  "Needs attention says how many warnings it leaves out",
+  {
+    tag: ["@dashboard", "@console"],
+    annotation: about(
+      "The server lists three warnings of a kind and says how many there are. Its answer is replaced here with three of five locked admins. The panel counts five, and a line under the three says two more are locked.",
+    ),
+  },
+  async ({ page }) => {
+    const root = await app.root();
+    await app.user("kim");
+    await page.route("**/api/v1/admin/overview", async (route) => {
+      const real = await route.fetch();
+      const body = await real.json();
+      const attention = ["ana", "bo", "cy"].map((name) => ({
+        kind: "admin_locked",
+        email: `${name}@example.com`,
+        attempts: 5,
+        unlocksAt: new Date(Date.now() + 600_000).toISOString(),
+      }));
+      const none = Object.keys(body.data.attentionTotals).map((kind) => [kind, 0]);
+      const attentionTotals = { ...Object.fromEntries(none), adminLocked: 5 };
+      await route.fulfill({
+        response: real,
+        json: { ...body, data: { ...body.data, attention, attentionTotals } },
+      });
+    });
+    await openAs(page, root, "/dashboard");
+    const card = page.getByTestId("attention-card");
+    await expect(card.getByTestId("attention-row")).toHaveCount(3);
+    await expect(card.getByTestId("attention-more")).toHaveText("2 more locked admins");
+    await expect(card).toContainText(/Needs attention\s*5/);
+  },
+);
