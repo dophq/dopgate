@@ -113,6 +113,7 @@ const ROUTES: Route[] = [
   r("GET", "/admin/keys", "admin"),
   // The dashboard's numbers.
   r("GET", "/admin/overview", "admin"),
+  r("GET", "/admin/overview/sign-ins", "admin"),
   // Audit.
   r("GET", "/admin/audit-events", "admin"),
   r("GET", "/admin/audit-events/verify", "admin"),

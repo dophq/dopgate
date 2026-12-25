@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::support::{PASSWORD, ROOT_EMAIL, TestApp, use_smtp};
 
 mod attention;
+mod sign_ins;
 
 async fn overview(app: &TestApp) -> Overview {
   service::overview(&app.state, Utc::now()).await.unwrap()

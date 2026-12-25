@@ -106,3 +106,56 @@ test(
     });
   },
 );
+
+test(
+  "sign-ins and failures are counted per day and per method",
+  {
+    tag: ["@overview"],
+    annotation: about(
+      "GET /admin/overview/sign-ins counts users signing in and wrong passwords from the audit log. Days follow the time zone the reader asks for, and an unknown one is refused.",
+    ),
+  },
+  async () => {
+    const root = await app.root();
+    const cal = await app.user("cal");
+    const signIns = (query: string) => root.api.get(`/admin/overview/sign-ins${query}`);
+    const before = await step("GET /admin/overview/sign-ins", () => signIns(""));
+    await step("Cal signs in by password and gets it wrong twice", async () => {
+      await app.api.must("POST", "/auth/login", { email: cal.email, password: cal.password });
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const refused = await app.api.post("/auth/login", {
+          email: cal.email,
+          password: "not Cal's password",
+        });
+        expect(refused.status).toBe(401);
+      }
+    });
+    const after = await step("GET /admin/overview/sign-ins again", () => signIns(""));
+    await step("Today's bar has one more sign-in and two failures", async () => {
+      expect(after.status).toBe(200);
+      expect(after.message).toBe("SIGN_INS_FETCHED");
+      expect(after.data.bars).toHaveLength(7);
+      expect(after.data.signedIn - before.data.signedIn).toBe(1);
+      expect(after.data.failed - before.data.failed).toBe(2);
+      expect(after.data.bars.at(-1).failed).toBe(after.data.failed);
+      expect(after.data.methods).toEqual([
+        { method: "password", provider: null, count: after.data.signedIn },
+      ]);
+    });
+    await step("A new server has no week before to compare with", async () => {
+      expect(after.data.previous).toBeNull();
+      expect(Date.parse(after.data.recordsFrom)).toBeLessThanOrEqual(Date.now());
+    });
+
+    await step("Thirty days in another time zone", async () => {
+      const month = await signIns("?range=30d&tz=Asia/Jakarta");
+      expect(month.status).toBe(200);
+      expect(month.data.bars).toHaveLength(30);
+    });
+    await step("An unknown time zone answers 400", async () => {
+      const refused = await signIns("?tz=Mars/Olympus");
+      expect(refused.status).toBe(400);
+      expect(refused.code).toBe("TIME_ZONE_INVALID");
+    });
+  },
+);

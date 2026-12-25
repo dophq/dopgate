@@ -1,6 +1,6 @@
-use chrono::{DateTime, Utc};
-use serde::Serialize;
-use utoipa::ToSchema;
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
 /// Everything the dashboard shows apart from sign-ins.
 #[derive(Debug, Serialize, ToSchema)]
@@ -165,4 +165,88 @@ pub struct SetupProgress {
   /// Whether a user has ever signed in.
   pub first_sign_in: bool,
   pub has_agent: bool,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SignInsQuery {
+  /// How far back to count, today included.
+  #[serde(default)]
+  #[param(inline)]
+  pub range: Range,
+  /// The time zone days start in, such as `Asia/Jakarta`. `UTC` when left
+  /// out.
+  pub tz: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, ToSchema)]
+pub enum Range {
+  #[default]
+  #[serde(rename = "7d")]
+  Week,
+  #[serde(rename = "30d")]
+  Month,
+}
+
+/// What one bar covers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum BarUnit {
+  Day,
+}
+
+/// Successful and failed sign-ins of users over a range. Admins signing in
+/// to the console aren't counted.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SignIns {
+  pub unit: BarUnit,
+  /// Oldest first, with zeros where nothing happened.
+  pub bars: Vec<SignInBar>,
+  pub signed_in: i64,
+  /// Failed tries, without the ones someone cancelled at the provider or
+  /// that ran out of time there.
+  pub failed: i64,
+  /// The same stretch of time just before this range. Null when the audit
+  /// log doesn't go back that far.
+  pub previous: Option<SignInTotals>,
+  /// When the oldest audit record is from. Days before it have no records.
+  pub records_from: Option<String>,
+  /// How people signed in, the most used first.
+  pub methods: Vec<MethodCount>,
+}
+
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInBar {
+  /// The day the bar starts on, in the time zone asked for.
+  pub start: NaiveDate,
+  pub signed_in: i64,
+  pub failed: i64,
+}
+
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInTotals {
+  pub signed_in: i64,
+  pub failed: i64,
+}
+
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MethodCount {
+  /// `password`, `otp` or `sso`.
+  pub method: String,
+  /// The provider behind an `sso` count. Null for other methods, and for
+  /// providers that were removed since, which are counted together.
+  pub provider: Option<MethodProvider>,
+  pub count: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MethodProvider {
+  pub id: String,
+  pub name: String,
+  pub preset: String,
 }
