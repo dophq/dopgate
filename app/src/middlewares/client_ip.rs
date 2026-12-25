@@ -96,7 +96,7 @@ fn relayed_address(headers: &HeaderMap) -> Result<Option<std::net::IpAddr>, Http
   value
     .to_str()
     .ok()
-    .and_then(client_ip::parse_relayed)
+    .and_then(client_ip::parse_address)
     .map(Some)
     .ok_or_else(|| {
       HttpError::bad_request(
